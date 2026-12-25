@@ -12,7 +12,7 @@
   /* ---------- saklama: önce cihazda, sayfa claude.ai'deyse çizimler ortak yerde ---------- */
   const oku = (k, y) => { try { return JSON.parse(localStorage.getItem('grafik.' + k)) ?? y; } catch { return y; } };
   const yaz = (k, v) => { try { localStorage.setItem('grafik.' + k, JSON.stringify(v)); } catch { /* yer yoksa bu oturumda kalır */ } };
-  let D = oku('cizim', []), ayar = { mum: true, disi: true, fvg: true, renk: 'bw', ...oku('ayar', {}) };
+  let D = oku('cizim', []), ayar = { mum: true, disi: true, fvg: true, swing: true, son: true, renk: 'bw', ...oku('ayar', {}) };
   let db = null, esit = new Set(oku('esit', [])); const bekleyen = new Map();
 
   /* ---------- durum ---------- */
@@ -20,7 +20,7 @@
   let tf = oku('tf', 5), T = null, n = 0, kis = null;        // T: geri sarma anı (sunucu saati), n: kapanan mum, kis: oluşan mum
   const IKI = { trend: 1, olcu: 1 }, POZ = { long: 1, short: -1 };   // iki noktalılar; long/short
   let I = new Map();                                                  // parasız işlemlerin o andaki hâli
-  let K = [], Y = [], bos = null, bosN = [], arac = null, aday = null, secili = null, gecmis = [], oynuyor = null, hiz = 1;
+  let K = [], Y = [], bos = null, bosN = [], sw = null, hrk = null, arac = null, aday = null, secili = null, gecmis = [], oynuyor = null, hiz = 1;
   let chart, seri, ts, ps, yenile = () => {}, gorunen = 0, CAN = null;               // CAN: canlı fiyat açıksa { t, C: oluşan mumlar }
 
   const alt = (dizi, t) => { let a = 0, u = dizi.length; while (a < u) { const o = (a + u) >> 1; if (dizi[o] <= t) a = o + 1; else u = o; } return a; }; // t'den büyük ilk
@@ -104,7 +104,22 @@
       bosN = bos.G.G.map(g => ({ ...g, d: [...g.d] }));
       if (kis) { const g = new M.Bosluk(); g.G = bosN; g.ekle({ h: [kis.h], l: [kis.l] }, 0, false, n); bosN = g.G; }
     } else bosN = [];
-    yenile(); return onceki;
+    sonSwing(); yenile(); return onceki;
+  }
+  /* ---------- 15 dk son swing ve içindeki son hareket: ikisi de 15 dk mumlarından, 1/5/15 dk'da aynı; yalnız kapanan mumla değişir ---------- */
+  function swingBul(dk, kucuk, es) {
+    const B = S[dk], k = kapali(dk), bas = Math.max(0, k - 1500), im = [dk, k, B.t[bas], B.t[k - 1], B.c[k - 1]].join();
+    if (es?.im !== im) {
+      const P = {}; for (const a of ['t', 'o', 'h', 'l', 'c']) P[a] = B[a].slice(bas, k);
+      const x = Swing.gecmis(P, k - bas, { kucuk }).at(-1); es = { im, x: x && { y: x.y, t: P.t[x.b], bp: x.bp, ep: x.ep } };
+    }
+    const m = kismi(dk, k), x = es.x;                          // oluşan mum yeni uç yaptıysa kenar onunla gider
+    if (x) x.uc = m ? (x.y > 0 ? Math.max(x.ep, m.h) : Math.min(x.ep, m.l)) : x.ep;
+    return es;
+  }
+  function sonSwing() {
+    sw = ayar.swing ? swingBul(15, false, sw) : null; hrk = ayar.son ? swingBul(15, true, hrk) : null;
+    if (hrk) hrk.ayni = !!sw?.x && !!hrk.x && sw.x.y === hrk.x.y && sw.x.bp === hrk.x.bp;   // ikisi aynı bacaksa tek çizim yeter
   }
 
   /* ---------- çizim katmanı ---------- */
@@ -124,6 +139,7 @@
 
   function altKatman(c) {
     olc();
+    if (sw?.x) { const x = sw.x, x1 = Math.max(0, X(yer(x.t)) - ara / 2), y1 = PY(Math.max(x.bp, x.uc)), y2 = PY(Math.min(x.bp, x.uc)); if (x1 < W) { c.fillStyle = 'rgba(40,80,170,.055)'; c.fillRect(x1, y1, W - x1, y2 - y1); } }
     for (const g of bosN) {
       const x = X(g.i) - ara / 2; if (x > W) continue;
       for (const [p, q] of g.p) { const y = PY(q), b = Math.max(1, PY(p) - y); if (y > Yuk || y + b < 0) continue; c.fillStyle = 'rgba(46,158,79,.2)'; c.fillRect(Math.max(0, x), y, W, b); }
@@ -154,6 +170,25 @@
 
   function ustKatman(c) {
     olc(); c.textBaseline = 'middle';
+    if (sw?.x) {
+      const x = sw.x, x1 = Math.max(0, X(yer(x.t)) - ara / 2), yb = PY(x.bp), yu = PY(x.uc);
+      if (x1 < W) {
+        c.strokeStyle = 'rgba(40,80,170,.6)'; c.lineWidth = 1; c.setLineDash([]); c.beginPath();
+        for (const y of [yb, yu]) { const z = Math.round(y) + .5; c.moveTo(x1, z); c.lineTo(W, z); } c.stroke();
+        const ic = yb >= 0 && yb <= Yuk, gor = Math.max(yb, yu) > 0 && Math.min(yb, yu) < Yuk;   // başı ekran dışındaysa yazı kenarda, fiyatıyla
+        sw.yz = null; if (gor) { c.textAlign = 'right'; const ad = (x.y > 0 ? '▲' : '▼') + ' 15 dk son swing' + (ic ? '' : ', başı ' + f2(x.bp)), y = Math.min(Yuk - 12, Math.max(12, yb + (x.y > 0 ? 12 : -12))); yazi(c, ad, W - 8, y, '#2850aa', '600 11.5px ' + FT); sw.yz = [W - 8 - c.measureText(ad).width, W - 8, y]; }
+      }
+    }
+    if (hrk?.x && !hrk.ayni) {                                 // son hareket: hocanın dairesi gibi, yalnız o mumları sarar
+      const x = hrk.x, x1 = X(yer(x.t)) - ara * .9, x2 = Math.min(W - 2, X(adet() - 1) + ara * .9), y1 = PY(Math.max(x.bp, x.uc)) - 5, y2 = PY(Math.min(x.bp, x.uc)) + 5;
+      if (x1 < W && x2 > 0 && y2 > 0 && y1 < Yuk) {
+        c.strokeStyle = 'rgba(196,84,0,.9)'; c.lineWidth = 1.4; c.setLineDash([5, 4]); c.beginPath(); c.roundRect(x1, y1, x2 - x1, y2 - y1, Math.min(10, (x2 - x1) / 2, (y2 - y1) / 2)); c.stroke(); c.setLineDash([]);
+        c.textAlign = 'left'; const ad = (x.y > 0 ? '▲' : '▼') + ' 15 dk son hareket'; c.font = '600 11.5px ' + FT; const g = c.measureText(ad).width, sag = x2 + 6 + g < W;
+        const yx = sag ? x2 + 6 : Math.max(4, W - g - 6), m = sw?.yz; let yy = sag ? Math.min(Yuk - 12, Math.max(12, x.y > 0 ? y1 + 7 : y2 - 7)) : Math.min(Yuk - 12, y2 + 12);
+        if (m && Math.abs(yy - m[2]) < 16 && yx < m[1] + 4 && yx + g > m[0] - 4) yy = m[2] + (m[2] > Yuk / 2 ? -16 : 16);   // mavi yazının üstüne binmesin
+        yazi(c, ad, yx, yy, '#b34d00', '600 11.5px ' + FT); hrk.yz = [yx, yx + g, yy];
+      }
+    }
     for (const d of liste()) {
       const sec = d.id === secili || d === aday;
       if (d.k === 'kutu') {
@@ -571,7 +606,7 @@
   $('cik').onclick = sarBit; $('onceki').onclick = () => { dur(); adim(-1); }; $('sonraki').onclick = () => { dur(); adim(1); }; $('oynat').onclick = oynat;
   $('hiz').onclick = () => { hiz = hiz === 1 ? 3 : hiz === 3 ? 8 : 1; $('hiz').textContent = hiz + 'x'; if (oynuyor) { dur(); oynat(); } };
   $('ayarAc').onclick = () => $('ayar').showModal(); $('ayar').addEventListener('click', e => { if (e.target === $('ayar')) $('ayar').close(); });
-  for (const [id, a] of [['a_mum', 'mum'], ['a_disi', 'disi'], ['a_fvg', 'fvg']]) { $(id).checked = ayar[a]; $(id).onchange = e => { ayar[a] = e.target.checked; yaz('ayar', ayar); bos = null; hesap(); }; }
+  for (const [id, a] of [['a_mum', 'mum'], ['a_disi', 'disi'], ['a_fvg', 'fvg'], ['a_swing', 'swing'], ['a_son', 'son']]) { $(id).checked = ayar[a]; $(id).onchange = e => { ayar[a] = e.target.checked; yaz('ayar', ayar); bos = null; hesap(); }; }
   for (const b of document.querySelectorAll('[data-renk]')) b.onclick = () => { ayar.renk = b.dataset.renk; yaz('ayar', ayar); renkler(); };
   let emin = 0; $('hepsi').onclick = e => { if (Date.now() - emin > 4000) { emin = Date.now(); e.target.textContent = 'Emin misin? Bir daha dokun'; setTimeout(() => e.target.textContent = 'Bütün çizimleri sil', 4000); } else { emin = 0; kaydet(cikar(() => true)); e.target.textContent = 'Bütün çizimleri sil'; $('ayar').close(); haber('Çizimler silindi. Üstteki okla geri alabilirsin'); } };
   addEventListener('keydown', e => {
@@ -582,5 +617,5 @@
     else if (T !== null && k === 'arrowright') { dur(); adim(1); e.preventDefault(); } else if (T !== null && k === 'arrowleft') { dur(); adim(-1); e.preventDefault(); } else if (T !== null && k === ' ') { oynat(); e.preventDefault(); }
   });
   basla().catch(e => { $('bekle').textContent = 'Grafik açılamadı: ' + e.message + '. Sayfayı yenile.'; });
-  window.Grafik = { islem, hesapDene: () => hesap(), get durum() { return { tf, T, n, kis, D, K, Y, bosN, ara, x0, W, Yuk, secili, arac, aday, I, S, CAN, bag }; }, X, PY, XT, sar, adim, dilim };  // sınama için
+  window.Grafik = { islem, hesapDene: () => hesap(), get durum() { return { tf, T, n, kis, D, K, Y, bosN, ara, x0, W, Yuk, secili, arac, aday, I, S, CAN, bag, sw, hrk }; }, X, PY, XT, sar, adim, dilim };  // sınama için
 }

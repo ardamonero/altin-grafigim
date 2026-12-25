@@ -75,6 +75,8 @@
     <label><span><b>Hoca Mum</b><small>Kutuna gelince dönüş mumunun adını yazar</small></span><input type="checkbox" id="a_mum"></label>
     <label><span><b>Kutu dışında da yaz</b><small>Yalnız tepe ve diplerde</small></span><input type="checkbox" id="a_disi"></label>
     <label><span><b>FVG</b><small>Dolan kısmı gri olur, hepsi dolunca silinir</small></span><input type="checkbox" id="a_fvg"></label>
+    <label><span><b>15 dk son swing</b><small>Mavi alan, ucu ya da başı kırılınca yenisi gelir</small></span><input type="checkbox" id="a_swing"></label>
+    <label><span><b>15 dk son hareket</b><small>Kesik çizgi, swing içindeki son bacak. İkisi aynı bacaksa yalnız mavi görünür</small></span><input type="checkbox" id="a_son"></label>
     <h2>Mum rengi</h2>
     <div class="dilim" role="group" aria-label="Mum rengi"><button type="button" data-renk="bw">Beyaz siyah</button><button type="button" data-renk="my">Mavi sarı</button></div>
     <div id="canliBolum" hidden>
@@ -118,6 +120,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js" integrity="sha384-qGyrXqhWsMe1Lr86L5fJi0yolgjPNWh66KdDZpqJs28GQzwhNfqrIi26VP6NJ0EP" crossorigin="anonymous"></script>
 <script src="motor.js"></script>
+<script src="swing.js"></script>
 <script src="canli.js"></script>
 <script src="emir.js"></script>
 <script src="grafik.js"></script>
