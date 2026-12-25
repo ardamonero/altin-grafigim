@@ -1,0 +1,577 @@
+/* Altın grafiği: Lightweight Charts (TradingView, Apache-2.0) + kendi çizim araçlarımız + Hoca Mum.
+   Mum saatleri veride MT5 sunucu saati; ekranda Türkiye saati (+1 saat) yazılır. */
+{
+  const $ = i => document.getElementById(i), M = Motor;
+  const TR = 3600, DK = { 1: 60, 5: 300, 15: 900 }, TFS = [1, 5, 15];
+  const AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+  const iki = n => String(n).padStart(2, '0'), f2 = p => p.toFixed(2);
+  const saat = t => { const d = new Date(t * 1000); return iki(d.getUTCHours()) + ':' + iki(d.getUTCMinutes()); };
+  const gun = t => { const d = new Date(t * 1000); return d.getUTCDate() + ' ' + AY[d.getUTCMonth()]; };
+  const tam = t => gun(t + TR) + ' ' + saat(t + TR);
+
+  /* ---------- saklama: önce cihazda, sayfa claude.ai'deyse çizimler ortak yerde ---------- */
+  const oku = (k, y) => { try { return JSON.parse(localStorage.getItem('grafik.' + k)) ?? y; } catch { return y; } };
+  const yaz = (k, v) => { try { localStorage.setItem('grafik.' + k, JSON.stringify(v)); } catch { /* yer yoksa bu oturumda kalır */ } };
+  let D = oku('cizim', []), ayar = { mum: true, disi: true, fvg: true, renk: 'bw', ...oku('ayar', {}) };
+  let db = null, esit = new Set(oku('esit', [])); const bekleyen = new Map();
+
+  /* ---------- durum ---------- */
+  const S = {}, H = {};
+  let tf = oku('tf', 5), T = null, n = 0, kis = null;        // T: geri sarma anı (sunucu saati), n: kapanan mum, kis: oluşan mum
+  const IKI = { trend: 1, olcu: 1 }, POZ = { long: 1, short: -1 };   // iki noktalılar; long/short
+  let I = new Map();                                                  // parasız işlemlerin o andaki hâli
+  let K = [], Y = [], bos = null, bosN = [], arac = null, aday = null, secili = null, gecmis = [], oynuyor = null, hiz = 1;
+  let chart, seri, ts, ps, yenile = () => {}, gorunen = 0, CAN = null;               // CAN: canlı fiyat açıksa { t, C: oluşan mumlar }
+
+  const alt = (dizi, t) => { let a = 0, u = dizi.length; while (a < u) { const o = (a + u) >> 1; if (dizi[o] <= t) a = o + 1; else u = o; } return a; }; // t'den büyük ilk
+  const grupla = (B, s) => {
+    const G = { t: [], o: [], h: [], l: [], c: [] };
+    B.t.forEach((t, i) => {
+      const z = Math.floor(t / s) * s, j = G.t.length - 1;
+      if (j >= 0 && G.t[j] === z) { G.h[j] = Math.max(G.h[j], B.h[i]); G.l[j] = Math.min(G.l[j], B.l[i]); G.c[j] = B.c[i]; }
+      else { G.t.push(z); G.o.push(B.o[i]); G.h.push(B.h[i]); G.l.push(B.l[i]); G.c.push(B.c[i]); }
+    });
+    return G;
+  };
+  async function veri(ad) {
+    const r = await fetch('veri/' + ad + '.csv'); if (!r.ok) throw Error(ad + ' ' + r.status);
+    const B = { t: [], o: [], h: [], l: [], c: [] };
+    for (const s of (await r.text()).trim().split(/\r?\n/).slice(1)) {
+      const [t, o, h, l, c] = s.split(',').map(Number);
+      B.t.push(t * 60); B.o.push(o / 100); B.h.push(h / 100); B.l.push(l / 100); B.c.push(c / 100);
+    }
+    return B;
+  }
+
+  /* ---------- görünüm: hangi mumlar belli ---------- */
+  const kapali = x => T === null ? S[x].t.length : (() => { const k = alt(S[x].t, T - DK[x]); return k; })();
+  function kismi(x, k) {                                       // geri sarmada yarım kalan büyük mum, küçüklerden kurulur
+    if (T === null) return CAN?.C[x] ?? null;                  // canlıda oluşan mum
+    if (k >= S[x].t.length || S[x].t[k] >= T) return null;
+    const bas = S[x].t[k];
+    for (const k2 of TFS) {
+      if (DK[k2] >= DK[x] || S[k2].t[0] > bas) continue;
+      const B = S[k2]; let j = alt(B.t, bas - 1), m = null;
+      for (; j < B.t.length && B.t[j] + DK[k2] <= T; j++) m = m ? { ...m, h: Math.max(m.h, B.h[j]), l: Math.min(m.l, B.l[j]), c: B.c[j] } : { t: bas, o: B.o[j], h: B.h[j], l: B.l[j], c: B.c[j] };
+      if (m) return m;
+    }
+    return null;
+  }
+  const mumu = i => i < n ? { t: S[tf].t[i], o: S[tf].o[i], h: S[tf].h[i], l: S[tf].l[i], c: S[tf].c[i] } : kis;
+  const adet = () => n + (kis ? 1 : 0);
+  const lc = m => ({ time: m.t + TR, open: m.o, high: m.h, low: m.l, close: m.c });
+  const simdi = () => T ?? CAN?.t ?? S[5].t.at(-1) + 300;
+  const goster = d => !d.gizli && DK[d.tf] >= DK[tf] && d.t < simdi();
+  const say = (...a) => a.every(Number.isFinite);
+  const gecerli = d => DK[d.tf] && say(d.t, d.a) && (d.k === 'kutu' || d.k === 'fib' ? say(d.u) : IKI[d.k] ? say(d.t2, d.p2) : POZ[d.k] ? say(d.s, d.h) : d.k === 'firca' ? Array.isArray(d.p) && say(...d.p) : ['qml', 'fl', 'isin'].includes(d.k));
+
+  function mumlar(tek) {
+    const eski = n, son = Math.max(0, gorunen - 1); n = kapali(tf); kis = kismi(tf, n);
+    if (tek && gorunen && n >= eski && n - eski <= 1 && adet() >= gorunen) { for (let i = son; i < adet(); i++) seri.update(lc(mumu(i))); }
+    else { const a = []; for (let i = 0; i < adet(); i++) a.push(lc(mumu(i))); seri.setData(a); }
+    gorunen = adet();
+    const m = mumu(adet() - 1);
+    $('fiyat').textContent = f2(m.c) + ' · ' + tam(T ?? simdi());
+  }
+  /* ---------- parasız işlem: 0.01 lot = 1 ons, fiyat 1 dolar oynarsa 1 dolar ---------- */
+  function islem(d) {
+    if (d.b === undefined || simdi() < d.b) return null;
+    const y = POZ[d.k], x = S[1].t[0] <= d.b ? 1 : 5, B = S[x], son = Math.min(simdi(), d.c ? d.c[0] : Infinity), r = { hal: 'bekliyor' };
+    for (let i = alt(B.t, d.b - 1); i < B.t.length && B.t[i] + DK[x] <= son; i++) {
+      const o = B.o[i], h = B.h[i], l = B.l[i], z = B.t[i] + DK[x], stop = y > 0 ? l <= d.s : h >= d.s;
+      if (r.hal === 'bekliyor') {
+        const on = i ? B.c[i - 1] : o, atladi = (on - d.a) * (o - d.a) < 0;
+        if (!atladi && !(l <= d.a && h >= d.a)) continue;
+        r.hal = 'acik'; r.gz = B.t[i]; r.gf = atladi ? o : d.a;
+        if (stop) return { ...r, hal: 'stop', cz: z, cf: d.s };           // aynı mumda stopa da değdiyse stop say
+      } else if (stop) return { ...r, hal: 'stop', cz: z, cf: y > 0 ? Math.min(d.s, o) : Math.max(d.s, o) };
+      else if (y > 0 ? h >= d.h : l <= d.h) return { ...r, hal: 'hedef', cz: z, cf: d.h };
+    }
+    if (d.c && simdi() >= d.c[0]) return r.hal === 'acik' ? { ...r, hal: 'kapandi', cz: d.c[0], cf: d.c[1] } : { hal: 'iptal', cz: d.c[0] };
+    return r;
+  }
+  const kar = (d, r) => r.gf === undefined ? 0 : POZ[d.k] * ((r.cf ?? mumu(adet() - 1).c) - r.gf);
+  const dolar = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2) + ' $';
+  function hesap() {
+    if (!chart) return new Map();
+    const B = S[tf], h = H[tf] ??= M.onHesap(B), onceki = new Map(K.map(k => [k.id, k]));
+    K = D.filter(d => d.k === 'kutu' && goster(d)).map(d => ({ id: d.id, alt: d.a, ust: d.u, ...M.durum(B, h.A, n, d.t, d.a, d.u) }));
+    I = new Map(D.filter(d => POZ[d.k]).map(d => [d.id, islem(d)]));
+    Y = ayar.mum ? M.yazilar(B, h, n, K, ayar.disi) : [];
+    if (ayar.fvg) {
+      if (!bos || bos.tf !== tf || n < bos.n || n - bos.n > 50) { bos = { tf, n: Math.max(2, n - 2000), G: new M.Bosluk() }; }
+      for (; bos.n < n; bos.n++) bos.G.ekle(B, bos.n, true);
+      bosN = bos.G.G.map(g => ({ ...g, d: [...g.d] }));
+      if (kis) { const g = new M.Bosluk(); g.G = bosN; g.ekle({ h: [kis.h], l: [kis.l] }, 0, false, n); bosN = g.G; }
+    } else bosN = [];
+    yenile(); return onceki;
+  }
+
+  /* ---------- çizim katmanı ---------- */
+  let x0 = 0, ara = 8, W = 0, Yuk = 0;
+  const olc = () => { x0 = ts.logicalToCoordinate(0) ?? 0; ara = (ts.logicalToCoordinate(1) ?? x0 + 8) - x0; const p = chart.paneSize(); W = p.width; Yuk = p.height; };
+  const X = i => x0 + i * ara, PY = p => seri.priceToCoordinate(p) ?? 0;
+  const yer = t => { const k = alt(S[tf].t, t) - 1; return Math.max(0, Math.min(k, adet() - 1)); };
+  const zaman = i => { const t = S[tf].t, n = t.length; return i < n ? t[Math.max(0, i)] : t[n - 1] + (i - n + 1) * DK[tf]; };
+  const XT = t => { const a = S[tf].t, k = Math.max(0, alt(a, t) - 1); return X(k + (k < a.length - 1 ? Math.min(.99, Math.max(0, (t - a[k]) / DK[tf])) : (t - a[k]) / DK[tf])); };
+  const TX = x => { const i = (x - x0) / ara, k = Math.floor(i); return Math.round(zaman(k) + (i - k) * DK[tf]); };
+  const RENK = { qml: '#1d4ed8', fl: '#d21414', fib: '#6b4bb8', isin: '#14161a', trend: '#14161a', firca: '#e8710a', olcu: '#0b57d0' };
+  const YES = '#0a7d32', KIR = '#c62828';
+  function pozYer(d) {
+    const r = I.get(d.id), x1 = X(yer(d.t)) - ara / 2, bit = r && r.cz && r.hal !== 'iptal' ? XT(r.cz - 1) + ara : null;
+    return { x1, x2: Math.max(x1 + Math.max(130, ara * 12), bit ?? (r && r.hal !== 'iptal' ? X(adet() - 1) + ara * 4 : 0)), g: PY(d.a), s: PY(d.s), h: PY(d.h), r };
+  }
+
+  function altKatman(c) {
+    olc();
+    for (const g of bosN) {
+      const x = X(g.i) - ara / 2; if (x > W) continue;
+      for (const [p, q] of g.p) { const y = PY(q), b = Math.max(1, PY(p) - y); if (y > Yuk || y + b < 0) continue; c.fillStyle = 'rgba(46,158,79,.2)'; c.fillRect(Math.max(0, x), y, W, b); }
+      c.fillStyle = 'rgba(120,124,132,.17)';                      // dolan kısım gri, dolduran mumda biter
+      for (const [p, q, k] of g.d) { const s2 = X(k); if (s2 < 0) continue; const y = PY(q), b = Math.max(1, PY(p) - y), s1 = Math.max(0, x); if (y > Yuk || y + b < 0) continue; c.fillRect(s1, y, s2 - s1, b); }
+    }
+    for (const d of liste()) if (POZ[d.k]) {
+      const s = pozYer(d); if (s.x2 < 0 || s.x1 > W) continue;
+      c.globalAlpha = s.r?.hal === 'iptal' ? .35 : 1;
+      c.fillStyle = 'rgba(10,125,50,.15)'; c.fillRect(s.x1, Math.min(s.g, s.h), s.x2 - s.x1, Math.abs(s.h - s.g));
+      c.fillStyle = 'rgba(198,40,40,.15)'; c.fillRect(s.x1, Math.min(s.g, s.s), s.x2 - s.x1, Math.abs(s.s - s.g)); c.globalAlpha = 1;
+    } else if (d.k === 'olcu') {
+      const a = XT(d.t), b = XT(d.t2), y1 = PY(d.a), y2 = PY(d.p2), g = Math.max(34, Math.abs(b - a));
+      c.fillStyle = 'rgba(11,87,208,.10)'; c.fillRect(Math.min(a, b === a ? a - 17 : b), Math.min(y1, y2), g, Math.abs(y2 - y1));
+    } else if (d.k === 'kutu') {
+      const s = kutuYer(d); if (s.x2 < 0 || s.x1 > W) continue;
+      c.fillStyle = s.bitti ? 'rgba(110,115,125,.10)' : 'rgba(110,115,125,.24)'; c.fillRect(s.x1, s.y1, s.x2 - s.x1, s.y2 - s.y1);
+    }
+  }
+  const liste = () => { const a = D.filter(goster); return aday && aday.k !== 'geri' ? [...a, aday] : a; };
+  function kutuYer(d) {
+    const k = K.find(k => k.id === d.id), bit = k && k.bit < n ? k.bit : null;
+    return { x1: X(yer(d.t)) - ara / 2, x2: bit !== null ? X(bit) + ara / 2 : W, y1: PY(d.u), y2: PY(d.a), bitti: bit !== null, k };
+  }
+  function yazi(c, s, x, y, renk, font) { c.font = font; c.lineWidth = 3.5; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeText(s, x, y); c.fillStyle = renk; c.fillText(s, x, y); }
+  const FT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+
+  function ustKatman(c) {
+    olc(); c.textBaseline = 'middle';
+    for (const d of liste()) {
+      const sec = d.id === secili || d === aday;
+      if (d.k === 'kutu') {
+        const s = kutuYer(d); if (s.x2 < 0 || s.x1 > W) continue;
+        c.globalAlpha = s.bitti && !sec ? .55 : 1; c.strokeStyle = sec ? '#0b57d0' : '#14161a'; c.lineWidth = sec ? 1.6 : 1.1;
+        c.setLineDash([2, 3]); c.strokeRect(s.x1, s.y1, s.x2 - s.x1 + (s.bitti ? 0 : 4), s.y2 - s.y1);
+        c.setLineDash([7, 5]); c.beginPath(); c.moveTo(s.x1, (s.y1 + s.y2) / 2); c.lineTo(s.x2, (s.y1 + s.y2) / 2); c.stroke(); c.setLineDash([]);
+        const hal = !s.k ? '' : s.k.son === 'kullanildi' ? ' · kullanıldı' : s.k.son === 'kirildi' ? ' · kırıldı' : s.k.deg ? ' · fiyat geldi' : s.k.yon ? ' · taze' : '';
+        c.textAlign = 'left'; yazi(c, d.tf + ' dk' + hal, Math.max(s.x1, 0) + 6, s.y1 - 9 < 12 ? s.y2 + 10 : s.y1 - 9, sec ? '#0b57d0' : '#3a3f48', '600 13px ' + FT); c.globalAlpha = 1;
+      } else if (d.k === 'fib') {
+        const x = X(yer(d.t)) - ara / 2, b = Math.max(150, ara * 14); if (x > W || x + b < 0) continue;
+        c.strokeStyle = RENK.fib; c.textAlign = 'left';
+        for (const [o, s] of [[0, '0'], [.5, '0.5'], [1, '1']]) { const y = PY(d.u + (d.a - d.u) * o); c.lineWidth = o === .5 ? 2 : 1.2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + b, y); c.stroke(); yazi(c, s, x + b + 5, y, RENK.fib, '600 13px ' + FT); }
+      } else if (d.k === 'firca') {
+        c.strokeStyle = RENK.firca; c.lineWidth = sec ? 4 : 2.6; c.lineJoin = c.lineCap = 'round'; c.beginPath();
+        for (let j = 0; j < d.p.length; j += 2) c[j ? 'lineTo' : 'moveTo'](XT(d.p[j]), PY(d.p[j + 1])); c.stroke(); c.lineCap = 'butt';
+      } else if (d.k === 'trend') {
+        c.strokeStyle = RENK.trend; c.lineWidth = sec ? 2.6 : 1.8; c.beginPath(); c.moveTo(XT(d.t), PY(d.a)); c.lineTo(XT(d.t2), PY(d.p2)); c.stroke();
+      } else if (d.k === 'olcu') {
+        const a = XT(d.t), b = XT(d.t2), y1 = PY(d.a), y2 = PY(d.p2), so = Math.min(a, b === a ? a - 17 : b), sa = so + Math.max(34, Math.abs(b - a)), o = (so + sa) / 2, yn = Math.sign(y2 - y1) || 1; if (sa < 0 || so > W) continue;
+        c.strokeStyle = RENK.olcu; c.lineWidth = sec ? 2.2 : 1.5; c.beginPath(); c.moveTo(so, y1); c.lineTo(sa, y1); c.moveTo(so, y2); c.lineTo(sa, y2); c.moveTo(o, y1); c.lineTo(o, y2);
+        if (Math.abs(y2 - y1) > 12) { c.moveTo(o - 5, y2 - yn * 7); c.lineTo(o, y2); c.lineTo(o + 5, y2 - yn * 7); } c.stroke();
+        c.textAlign = 'center'; yazi(c, olcuYazi(d), Math.max(64, Math.min(W - 64, o)), y2 + yn * 13, RENK.olcu, '600 13px ' + FT);
+      } else if (POZ[d.k]) {
+        const s = pozYer(d), r = s.r; if (s.x2 < 0 || s.x1 > W) continue; const F = '600 13px ' + FT, dis = y => Math.sign(y - s.g) * 10, yz = (t, y, renk) => { c.font = F; yazi(c, t, Math.max(4, Math.min(Math.max(4, s.x1) + 5, W - c.measureText(t).width - 6)), y, renk, F); };
+        c.globalAlpha = r?.hal === 'iptal' ? .5 : 1;
+        for (const [y, renk, kal] of [[s.h, YES, 1.5], [s.s, KIR, 1.5], [s.g, '#14161a', sec ? 2.4 : 1.8]]) { c.strokeStyle = renk; c.lineWidth = kal; c.beginPath(); c.moveTo(s.x1, y); c.lineTo(s.x2, y); c.stroke(); }
+        c.textAlign = 'left'; yz('Hedef ' + dolar(Math.abs(d.h - d.a)), s.h + dis(s.h), YES); yz('Stop ' + dolar(-Math.abs(d.a - d.s)), s.s + dis(s.s), KIR);
+        const hal = !r ? '' : r.hal === 'acik' ? ' · ' + dolar(kar(d, r)) : r.hal === 'bekliyor' ? ' · bekliyor' : r.hal === 'iptal' ? ' · iptal' : ' · bitti ' + dolar(kar(d, r));
+        yz((d.k === 'long' ? 'Long' : 'Short') + ' 1:' + (Math.abs(d.h - d.a) / Math.abs(d.a - d.s)).toFixed(1) + hal, s.g + (Math.abs(s.h - s.g) > 24 ? dis(s.h) : dis(s.s)), '#14161a'); c.globalAlpha = 1;
+      } else {
+        const x = X(yer(d.t)), y = PY(d.a); if (x > W) continue;
+        c.strokeStyle = RENK[d.k]; c.lineWidth = (sec ? 2.8 : 2) - (d.k === 'isin' ? .5 : 0); c.setLineDash(d.k === 'fl' ? [8, 5] : []); c.beginPath(); c.moveTo(x, y); c.lineTo(W, y); c.stroke(); c.setLineDash([]);
+        c.textAlign = 'right'; if (d.k !== 'isin') yazi(c, d.tf + ' dk ' + (d.k === 'fl' ? 'magic line' : 'QML'), W - 8, y - 10, RENK[d.k], '600 13px ' + FT);
+      }
+      if (d.id === secili) for (const t of tutamaklar(d)) { c.beginPath(); c.arc(t.x, t.y, 7, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2.4; c.strokeStyle = '#0b57d0'; c.stroke(); }
+    }
+    mumYazilari(c);
+    if (aday && !IKI[aday.k] && aday.k !== 'firca') { const x = X(yer(aday.t)); c.strokeStyle = 'rgba(11,87,208,.55)'; c.lineWidth = 1.2; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, Yuk); c.stroke(); c.setLineDash([]); if (aday.k === 'geri') { c.fillStyle = 'rgba(255,255,255,.72)'; c.fillRect(x + ara / 2, 0, W, Yuk); } }
+  }
+  const olcuYazi = d => { const f = d.p2 - d.a; return dolar(f) + ' · ' + Math.round(Math.abs(f) * 100) + ' puan'; };
+  function mumYazilari(c) {
+    const dolu = [], B = S[tf]; c.textAlign = 'center';
+    const goz = Y.filter(r => { const x = X(r.i); return x > -60 && x < W + 60; }).sort((a, b) => (b.k ? 1 : 0) - (a.k ? 1 : 0));
+    for (const r of goz) {
+      const x = X(r.i), renk = r.ad === 'doji' ? '#5c6370' : r.y > 0 ? '#0a7d32' : '#c62828';
+      let uc = r.y > 0 ? Infinity : -Infinity; for (let j = r.i - r.ilk; j <= r.i; j++) uc = r.y > 0 ? Math.min(uc, B.l[j]) : Math.max(uc, B.h[j]);
+      const kendi = PY(r.y > 0 ? B.l[r.i] : B.h[r.i]) + r.y * 5;
+      c.fillStyle = renk; c.beginPath(); c.moveTo(x, kendi); c.lineTo(x - 4, kendi + r.y * 6); c.lineTo(x + 4, kendi + r.y * 6); c.fill();
+      if (ara < (r.k ? 2.5 : 5)) continue;                                   // uzaktan bakınca yalnız küçük ok kalır
+      const ad = M.AD(r.ad, r.y), sat = ikiSatir(ad), font = (r.k ? '700 13px ' : '500 12px ') + FT; c.font = font;
+      const g = Math.max(...sat.map(s => c.measureText(s).width)) + 6, b = sat.length * 14; let y = Math[r.y > 0 ? 'max' : 'min'](kendi, PY(uc)) + r.y * 10, ok = false;
+      for (let d = 0; d < 6 && !ok; d++) { const u = r.y > 0 ? y : y - b; ok = !dolu.some(q => x - g / 2 < q[1] && x + g / 2 > q[0] && u < q[3] && u + b > q[2]); if (ok) dolu.push([x - g / 2, x + g / 2, u, u + b]); else y += r.y * 14; }
+      if (!ok) continue;
+      sat.forEach((s, j) => yazi(c, s, x, (r.y > 0 ? y : y - b) + 7 + j * 14, renk, font));
+    }
+  }
+  function ikiSatir(s) { if (s.length < 13) return [s]; let e = -1; for (let i = s.indexOf(' '); i >= 0; i = s.indexOf(' ', i + 1)) if (e < 0 || Math.abs(i - s.length / 2) < Math.abs(e - s.length / 2)) e = i; return e < 0 ? [s] : [s.slice(0, e), s.slice(e + 1)]; }
+
+  const katman = {
+    attached(p) { yenile = p.requestUpdate; }, detached() {}, updateAllViews() {},
+    paneViews: () => [
+      { zOrder: () => 'bottom', renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => altKatman(s.context)) }) },
+      { zOrder: () => 'top', renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => ustKatman(s.context)) }) }],
+    priceAxisViews: () => { const d = aday && aday.k !== 'geri' ? aday : D.find(d => d.id === secili); return !d ? [] : [d.a, d.u, d.p2, d.s, d.h].filter(p => p !== undefined).map(p => ({ coordinate: () => PY(p), text: () => f2(p), textColor: () => '#fff', backColor: () => '#0b57d0', visible: () => true, tickVisible: () => true })); }
+  };
+
+  /* ---------- çizim listesi ---------- */
+  function kaydet(yeni, iz = true) {
+    if (iz) { gecmis.push(JSON.stringify(D)); if (gecmis.length > 60) gecmis.shift(); }
+    const e = new Map(D.map(d => [d.id, JSON.stringify(d)])), y = new Set(yeni.map(d => d.id));
+    for (const d of yeni) if (e.get(d.id) !== JSON.stringify(d)) gonder(d.id, d);
+    for (const id of e.keys()) if (!y.has(id)) gonder(id, null);
+    D = yeni; yaz('cizim', D); $('geriAl').disabled = !gecmis.length;
+    if (secili && !D.some(d => d.id === secili && !d.gizli)) sec(null);
+    hesap(); cubuk();
+  }
+  const kayit = t => { $('kayit').textContent = t; };
+  const kayitli = () => kayit(bekleyen.size ? bekleyen.size + ' çizim kaydediliyor.' : 'Çizimler ortak kayıtta: telefonda ve bilgisayarda aynı (' + D.filter(d => !d.gizli).length + ' çizim).');
+  async function gonder(id, d) {
+    bekleyen.set(id, d); if (!db) return;
+    try { const r = db.doc('cizim/' + id); if (d) { const { id: _, ...v } = d; await r.set(v); esit.add(id); } else { await r.delete(); esit.delete(id); } yaz('esit', [...esit]); if (bekleyen.get(id) === d) bekleyen.delete(id); kayitli(); } catch (e) { kayit('Ortak kayda yazılamadı, çizim yalnız bu cihazda (' + (e?.code || 'bilinmiyor') + ').'); if (e?.code === 'unavailable' && bekleyen.get(id) === d) setTimeout(() => bekleyen.get(id) === d && gonder(id, d), 6000); }
+  }
+  async function ortak() {
+    if (!window.claude?.use) return;
+    db = await window.claude.use('db').catch(() => null); if (!db) return;
+    let ilk = true;
+    db.collection('cizim').onSnapshot(s => {
+      if (s.metadata?.fromCache) return;                 // yalnız sunucunun doğruladığı liste
+      const gelen = new Map(s.docs.map(x => [x.id, { ...x.data(), id: x.id }]));
+      if (ilk) { ilk = false; for (const d of D) if (!gelen.has(d.id) && !esit.has(d.id)) bekleyen.set(d.id, d); for (const [id, d] of [...bekleyen]) gonder(id, d); }
+      for (const [id, d] of bekleyen) if (d) gelen.set(id, d); else gelen.delete(id);
+      D = [...gelen.values()].filter(gecerli); esit = new Set(s.docs.map(x => x.id)); yaz('esit', [...esit]); yaz('cizim', D);
+      if (secili && !D.some(d => d.id === secili)) sec(null); hesap(); kayitli();
+    }, e => { kayit('Ortak kayıt kapandı, çizimler yalnız bu cihazda (' + (e?.code || 'bilinmiyor') + '). Sayfayı yenile.'); });
+  }
+
+  /* ---------- seçim ve tutamaklar ---------- */
+  const ADI = { kutu: 'kutu', qml: 'QML', fl: 'magic line', fib: 'fibo', trend: 'trend çizgisi', isin: 'yatay çizgi', olcu: 'ölçü', firca: 'fırça', long: 'long', short: 'short' };
+  function sec(id) { secili = id; cubuk(); yenile(); }
+  function cubuk() {
+    const d = D.find(d => d.id === secili), r = d && I.get(d.id); $('secim').hidden = !d; if (!d) return;
+    $('secim').firstElementChild.textContent = d.tf + ' dk ' + ADI[d.k];
+    const b = $('basla'), ne = !POZ[d.k] || T === null || d.r ? '' : d.b === undefined ? 'Başlat' : r?.hal === 'acik' ? 'Kapat' : r?.hal === 'bekliyor' ? 'İptal' : '';
+    b.hidden = !ne; b.textContent = ne;
+  }
+  function tutamaklar(d) {
+    if (d.k === 'firca') return [];
+    if (IKI[d.k]) return [{ ne: 'p1', x: XT(d.t), y: PY(d.a) }, { ne: 'p2', x: XT(d.t2), y: PY(d.p2) }];
+    if (POZ[d.k]) { if (d.b !== undefined) return []; const s = pozYer(d), x = Math.min(s.x2, W) - 14; return [{ ne: 's', x, y: s.s }, { ne: 'h', x, y: s.h }, { ne: 'a', x, y: s.g }, ...(x - s.x1 > 60 ? [{ ne: 'sol', x: s.x1, y: s.g }] : [])]; }
+    const i = X(yer(d.t)), s = d.k === 'kutu' ? kutuYer(d) : { x1: d.k === 'fib' ? i - ara / 2 : i, x2: d.k === 'fib' ? i + Math.max(150, ara * 14) : W, y1: PY(d.u ?? d.a), y2: PY(d.a) };
+    const a = Math.max(s.x1, 0), b = Math.max(a + 60, Math.min(s.x2, W)), r = [];
+    if (d.u !== undefined) r.push({ ne: 'ust', x: a + (b - a) * .35, y: s.y1 }, { ne: 'alt', x: a + (b - a) * .7, y: s.y2 }); else r.push({ ne: 'alt', x: a + (b - a) * .5, y: s.y2 });
+    if (s.x1 > -8) r.push({ ne: 'sol', x: s.x1, y: (s.y1 + s.y2) / 2 });
+    return r;
+  }
+  const uzak = (x, y, a, b, c, e) => { const l = (c - a) ** 2 + (e - b) ** 2, t = l ? Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (e - b)) / l)) : 0; return Math.hypot(x - a - t * (c - a), y - b - t * (e - b)); };
+  function vur(x, y) {
+    for (const d of [...liste()].reverse()) {
+      if (d.k === 'kutu') { const s = kutuYer(d); if (x > s.x1 - 6 && x < s.x2 + 6 && y > s.y1 - 10 && y < s.y2 + 10) return d.id; }
+      else if (d.k === 'fib') { const i = X(yer(d.t)); if (x > i - 8 && x < i + Math.max(150, ara * 14) + 20 && y > PY(d.u) - 10 && y < PY(d.a) + 10) return d.id; }
+      else if (POZ[d.k]) { const s = pozYer(d); if (x > s.x1 - 6 && x < s.x2 + 6 && y > Math.min(s.s, s.h) - 14 && y < Math.max(s.s, s.h) + 14) return d.id; }
+      else if (d.k === 'olcu') { const a = XT(d.t), b = XT(d.t2); if (x > Math.min(a, b) - 20 && x < Math.max(a, b) + 20 && y > Math.min(PY(d.a), PY(d.p2)) - 12 && y < Math.max(PY(d.a), PY(d.p2)) + 12) return d.id; }
+      else if (d.k === 'trend') { if (uzak(x, y, XT(d.t), PY(d.a), XT(d.t2), PY(d.p2)) < 13) return d.id; }
+      else if (d.k === 'firca') { for (let j = 2; j < d.p.length; j += 2) if (uzak(x, y, XT(d.p[j - 2]), PY(d.p[j - 1]), XT(d.p[j]), PY(d.p[j + 1])) < 13) return d.id; }
+      else if (x > X(yer(d.t)) - 8 && Math.abs(y - PY(d.a)) < 14) return d.id;
+    }
+    return null;
+  }
+
+  /* ---------- dokunma ve fare ---------- */
+  const IPUCU = { kutu: 'Kutunun mumunu seç', qml: 'Omuz mumunun ucunu seç', fl: 'Magic line’ın geçeceği ucu seç', fib: 'Mumu seç: 0, 0.5 ve 1 çizilir', geri: 'Hangi mumdan başlasın?', isin: 'Çizginin başlayacağı yeri seç', trend: 'Başlangıçtan bitişe çek', olcu: 'Başlangıçtan hedefe çek', firca: 'Parmağınla çiz', long: 'Giriş fiyatını seç', short: 'Giriş fiyatını seç' };
+  function aracSec(a) {
+    arac = arac === a ? null : a; aday = null; if (arac) { sec(null); dur(); }
+    for (const b of document.querySelectorAll('[data-arac]')) b.setAttribute('aria-pressed', b.dataset.arac === arac);
+    $('alan').classList.toggle('cizim', !!arac); $('ipucu').hidden = !arac; $('ipucu').lastElementChild.textContent = arac === 'firca' ? 'Bitti' : 'Vazgeç'; $('arac').classList.remove('acik'); $('cizimAc').setAttribute('aria-pressed', !!document.querySelector('#diger [aria-pressed=true]')); if (arac) $('ipucu').firstElementChild.textContent = IPUCU[arac]; $('mum').hidden = !!arac; yenile();
+  }
+  const yuv = p => Math.round(p * 100) / 100;
+  function yakala(i, y, esik) {                                  // yakındaki mum ucuna yapış, yoksa parmağın yeri
+    let p = seri.coordinateToPrice(y), en = esik; const p0 = p;
+    if (i < adet()) { const m = mumu(i); for (const v of [m.o, m.h, m.l, m.c]) { const f = Math.abs(PY(v) - PY(p0)); if (f < en) { en = f; p = v; } } }
+    return yuv(p);
+  }
+  function onizle(x, y, basla) {
+    olc(); const ham = Math.round((x - x0) / ara), i = Math.max(0, Math.min(adet() - 1, ham)), m = mumu(i), yz = t => { $('ipucu').firstElementChild.textContent = t; };
+    if (arac === 'firca') {
+      if (basla) aday = { k: arac, tf, t: m.t, a: yuv(seri.coordinateToPrice(y)), p: [], px: [] }; if (!aday) return;
+      const q = aday.px.at(-1); if (q && Math.hypot(q[0] - x, q[1] - y) < 2) return;
+      aday.px.push([x, y]); aday.p.push(TX(x), yuv(seri.coordinateToPrice(y))); aday.t = Math.min(aday.t, m.t);
+    } else if (IKI[arac]) {
+      if (basla && !aday?.bekle) { const p = yakala(i, y, 12); aday = { k: arac, tf, t: m.t, a: p, t2: m.t, p2: p }; }
+      if (!aday) return; const i2 = Math.max(0, Math.min(ham, adet() + 300)); aday.t2 = zaman(i2); aday.p2 = yakala(i2, y, 12);
+      if (arac === 'olcu') yz(olcuYazi(aday)); else yz(f2(aday.a) + ' → ' + f2(aday.p2));
+    } else if (POZ[arac]) {
+      const a = yakala(i, y, 10), en = Math.max(.5, yuv((seri.coordinateToPrice(0) - seri.coordinateToPrice(Yuk)) * .08)), yn = POZ[arac];
+      aday = { k: arac, tf, t: m.t, a, s: yuv(a - yn * en), h: yuv(a + yn * 2 * en) }; yz('Giriş ' + f2(a));
+    } else {
+      const p = seri.coordinateToPrice(y), yakin = arac === 'isin' ? yakala(i, y, 12) : [m.o, m.h, m.l, m.c].reduce((a, b) => Math.abs(b - p) < Math.abs(a - p) ? b : a), iki = arac === 'kutu' || arac === 'fib';
+      aday = { k: arac, tf, t: m.t, ...(arac === 'geri' ? {} : iki ? { a: m.l, u: m.h } : { a: yakin }) };
+      yz(saat(m.t + TR) + ' mumu' + (arac === 'geri' ? ', ' + gun(m.t + TR) : iki ? ' · ' + f2(m.l) + ' - ' + f2(m.h) : ' · ' + f2(yakin)));
+    }
+    yenile();
+  }
+  function sade(q, a, b, al) {                                     // fırça izini az noktaya indir
+    let en = 1.2, k = -1; for (let i = a + 1; i < b; i++) { const u = uzak(q[i][0], q[i][1], q[a][0], q[a][1], q[b][0], q[b][1]); if (u > en) { en = u; k = i; } }
+    if (k > 0) { sade(q, a, k, al); al.push(k); sade(q, k, b, al); }
+  }
+  function bitir() {
+    const d = aday; aday = null; if (!d) return;
+    if (d.k === 'geri') { aracSec(null); return sar(d.t + DK[tf]); }
+    d.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); delete d.bekle;
+    if (d.k === 'firca') {
+      if (d.px.length < 2) return yenile(); const al = [0]; sade(d.px, 0, d.px.length - 1, al); al.push(d.px.length - 1);
+      d.p = al.flatMap(j => [d.p[2 * j], d.p[2 * j + 1]]); delete d.px; return kaydet([...D, d]);      // fırça elde kalır
+    }
+    aracSec(null); kaydet([...D, d]); sec(d.id);
+    if (POZ[d.k]) { const tas = X(yer(d.t)) + 140 - W, r = ts.getVisibleLogicalRange(); if (tas > 0) ts.setVisibleLogicalRange({ from: r.from + tas / ara, to: r.to + tas / ara }); }   // sağda yer aç
+  }
+  const kap = $('grafik'); let P = null, mesgul = false;
+  for (const ad of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'click', 'dblclick'])
+    kap.addEventListener(ad, e => { if (!mesgul) return; e.stopPropagation(); if (e.cancelable && ad[0] === 't') e.preventDefault(); }, { capture: true, passive: false });
+  const nokta = e => { const r = kap.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const birak = () => { P = null; setTimeout(() => { if (!P) mesgul = false; }, 60); };
+  kap.addEventListener('pointerdown', e => {
+    if (!chart || e.button > 0) return; const [x, y] = nokta(e); olc();
+    if (P) { if (P.tip === 'ciz') { aday = null; yenile(); } if (P.tip === 'bos') P.iki = true; return; }
+    if (x > W || y > Yuk) return;
+    if (arac) { P = { id: e.pointerId, tip: 'ciz', x, y }; mesgul = true; kap.setPointerCapture(e.pointerId); return onizle(x, y, true); }
+    const d = D.find(d => d.id === secili);
+    if (d) {
+      const t = tutamaklar(d).map(t => ({ ...t, u: Math.hypot(t.x - x, t.y - y) })).sort((a, b) => a.u - b.u)[0];
+      if (t && t.u < (e.pointerType === 'mouse' ? 14 : 28)) { P = { id: e.pointerId, tip: 'tut', ne: t.ne, x, y, d: { ...d }, once: JSON.stringify(D) }; mesgul = true; kap.setPointerCapture(e.pointerId); return; }
+    }
+    P = { id: e.pointerId, tip: 'bos', x, y, z: performance.now(), oto: ps.options().autoScale };
+  }, true);
+  kap.addEventListener('pointermove', e => {
+    if (!P && arac && chart && e.pointerType === 'mouse') { const [x, y] = nokta(e); olc(); if (x < W && y < Yuk && arac !== 'firca' && (!IKI[arac] || aday)) onizle(x, y); return; }   // farede üstünde gezerken önizleme
+    if (!P || e.pointerId !== P.id) return; const [x, y] = nokta(e);
+    if (P.tip === 'ciz') { if (aday || x < W) onizle(Math.min(x, W), Math.max(0, Math.min(y, Yuk))); }
+    else if (P.tip === 'tut') tasi(x, y);
+    else if (!P.iki) {
+      const dx = x - P.x, dy = y - P.y; if (!P.oynadi && Math.hypot(dx, dy) > 9) { P.oynadi = true; if (P.oto && Math.abs(dy) > 1.3 * Math.abs(dx)) { P.ar = ps.getVisibleRange(); P.y = y; P.bir = seri.coordinateToPrice(0) - seri.coordinateToPrice(1); } }
+      if (P.ar) { const k = (y - P.y) * P.bir; ps.setVisibleRange({ from: P.ar.from + k, to: P.ar.to + k }); dugmeler(); }
+    }
+  }, true);
+  function son(e, iptal) {
+    if (!P || e.pointerId !== P.id) return; const q = P; birak();
+    if (q.tip === 'ciz') {
+      const [x, y] = nokta(e);
+      if (iptal) { aday = null; yenile(); }
+      else if (aday && IKI[aday.k] && !aday.bekle && Math.hypot(x - q.x, y - q.y) < 9) { aday.bekle = true; $('ipucu').firstElementChild.textContent = 'Şimdi ikinci noktayı seç'; yenile(); }
+      else bitir();
+    }
+    else if (q.tip === 'tut') { if (iptal) { D = JSON.parse(q.once); hesap(); } else { const y = D; D = JSON.parse(q.once); kaydet(y.map(d => d.u !== undefined && d.u < d.a ? { ...d, a: d.u, u: d.a } : d)); sec(q.d.id); } }
+    else if (!q.oynadi && !q.iki && !iptal && performance.now() - q.z < 400) { const [x, y] = nokta(e); olc(); sec(vur(x, y)); }
+    setTimeout(dugmeler, 80);
+  }
+  kap.addEventListener('pointerleave', () => { if (!P && aday && !aday.bekle) { aday = null; yenile(); } });
+  kap.addEventListener('pointerup', e => son(e, false), true); kap.addEventListener('pointercancel', e => son(e, true), true);
+  function tasi(x, y) {
+    olc(); const d = { ...P.d }, i0 = yer(d.t);
+    if (P.ne === 'p1' || P.ne === 'p2') {
+      const ilk = P.ne === 'p1', i = Math.max(0, Math.min(Math.round((x - x0) / ara), adet() - 1 + (ilk ? 0 : 300))), p = yakala(i, y, 9);
+      if (ilk) { d.t = zaman(i); d.a = p; } else { d.t2 = zaman(i); d.p2 = p; }
+    } else if (POZ[d.k] && P.ne !== 'sol') {
+      let p = seri.coordinateToPrice(PY(P.d[P.ne]) + y - P.y), en = 7; const y1 = PY(P.d[P.ne]) + y - P.y, yn = POZ[d.k];
+      for (let i = Math.max(0, i0 - 12); i <= Math.min(adet() - 1, i0 + 12); i++) for (const v of [mumu(i).h, mumu(i).l]) { const f = Math.abs(PY(v) - y1); if (f < en) { en = f; p = v; } }
+      const [az, cok] = P.ne === 'a' ? [d.s, d.h].sort((a, b) => a - b) : (P.ne === 'h') === (yn > 0) ? [d.a, Infinity] : [-Infinity, d.a];
+      d[P.ne] = yuv(Math.max(az + .1, Math.min(cok - .1, p)));
+    } else if (P.ne === 'sol') { const i = Math.max(0, Math.min(adet() - 1, i0 + Math.round((x - P.x) / ara))); d.t = mumu(i).t; }
+    else {
+      const a = P.ne === 'ust' ? 'u' : 'a'; let p = seri.coordinateToPrice(PY(P.d[a]) + y - P.y), en = 7;
+      for (let i = Math.max(0, i0 - 3); i <= Math.min(adet() - 1, i0 + 3); i++) { const m = mumu(i); for (const v of [m.o, m.h, m.l, m.c]) { const f = Math.abs(PY(v) - PY(P.d[a]) - y + P.y); if (f < en) { en = f; p = v; } } }
+      d[a] = Math.round(p * 100) / 100;
+    }
+    D = D.map(q => q.id === d.id ? d : q); hesap();
+  }
+
+  /* ---------- zaman dilimi, geri sarma ---------- */
+  function dilim(y) {
+    if (y === tf) return;
+    if (T !== null && S[y].t[0] + DK[y] > T) return haber('Bu tarihte ' + y + ' dakikalık mum yok. ' + gun(S[y].t[0] + TR) + ' sonrası var.');
+    const r = ts.getVisibleLogicalRange(), en = r.to - r.from, fark = r.to - (adet() - 1), t = fark < 0 ? mumu(Math.max(0, Math.floor(r.to))).t : null;
+    tf = y; yaz('tf', tf); K = []; mumlar(); hesap(); const u = t === null ? adet() - 1 + fark : yer(t) + 1;
+    ts.setVisibleLogicalRange({ from: u - en, to: u }); ps.setAutoScale(true); sec(D.some(d => d.id === secili && goster(d)) ? secili : null); dugmeler();
+  }
+  function sona() { const g = Math.min(110, Math.max(28, W / (W < 700 ? 8.5 : 9.5))); const m = adet() - 1 + Math.max(4, g * .16); ts.setVisibleLogicalRange({ from: m - g, to: m }); ps.setAutoScale(true); setTimeout(dugmeler, 30); }
+  function sonucla() { if (D.some(d => !d.r && I.get(d.id)?.cz)) kaydet(D.map(d => { const r = I.get(d.id); return r?.cz && !d.r ? { ...d, r } : d; }), false); }   // biten parasız işlemi deftere yaz
+  function sar(t) { T = t; $('sarma').hidden = false; K = []; mumlar(); hesap(); sonucla(); cubuk(); requestAnimationFrame(() => { olc(); sona(); }); }
+  function sarBit() { dur(); T = null; $('sarma').hidden = true; mumlar(); hesap(); sonucla(); cubuk(); requestAnimationFrame(() => { olc(); sona(); }); }
+  function olaylar(o, once, eskiI) {                            // yeni mumla ne oldu: işaret, kutuya geliş, parasız işlem
+    const yz = Y.filter(r => r.k && r.i >= o), gel = K.find(k => k.deg && k.bit >= n && once.get(k.id) && !once.get(k.id).deg);
+    const olay = D.filter(d => !d.r && I.get(d.id) && I.get(d.id).hal !== eskiI.get(d.id)?.hal).map(d => [d, I.get(d.id)]);
+    sonucla();
+    if (olay.length) { dur(); const [d, r] = olay.at(-1), ad = d.k === 'long' ? 'Long' : 'Short'; haber(r.hal === 'acik' ? ad + ' açıldı: ' + f2(r.gf) : (r.hal === 'stop' ? 'Stop: ' : r.hal === 'hedef' ? 'Hedef: ' : ad + ' bitti: ') + dolar(kar(d, r))); }
+    else if (yz.length) { dur(); const r = yz.at(-1); haber((r.k[1] > 0 ? 'Kutunun yakınında: ' : 'Kutunda: ') + M.AD(r.ad, r.y)); } else if (gel) { dur(); haber(D.find(d => d.id === gel.id).tf + ' dakikalık kutuna geldi'); }
+  }
+  function adim(y) {
+    if (T === null) return false; const B = S[tf];
+    if (y > 0) { const k = kapali(tf); if (k >= B.t.length) { dur(); haber('Son muma geldin'); return false; } T = B.t[k] + DK[tf]; }
+    else { const k = kapali(tf); if (k < 30) return false; T = kis ? B.t[k - 1] + DK[tf] : B.t[k - 2] + DK[tf]; }
+    const o = n, eskiI = I; mumlar(y > 0); const once = hesap(); if (y > 0) olaylar(o, once, eskiI);
+    cubuk(); dugmeler(); return true;
+  }
+  function dur() { clearInterval(oynuyor); oynuyor = null; $('oynat').textContent = 'Oynat'; }
+  function oynat() { if (oynuyor) return dur(); $('oynat').textContent = 'Durdur'; oynuyor = setInterval(() => adim(1), 900 / hiz); }
+
+  /* ---------- küçük işler ---------- */
+  let hz; function haber(s) { const h = $('haber'); h.textContent = s; h.hidden = false; clearTimeout(hz); hz = setTimeout(() => h.hidden = true, 3200); }
+  function dugmeler() {
+    for (const b of document.querySelectorAll('[data-tf]')) b.setAttribute('aria-pressed', +b.dataset.tf === tf);
+    $('sigdir').hidden = ps.options().autoScale; const r = ts.getVisibleLogicalRange(); $('sona').hidden = !r || r.to > adet() - 2;
+  }
+  function renkler() {
+    if (!chart) return;
+    const my = ayar.renk === 'my'; seri.applyOptions({ upColor: my ? '#2434e0' : '#ffffff', downColor: my ? '#ffe600' : '#14161a', borderUpColor: '#14161a', borderDownColor: '#14161a', wickUpColor: '#14161a', wickDownColor: '#14161a' });
+    for (const b of document.querySelectorAll('[data-renk]')) b.setAttribute('aria-pressed', b.dataset.renk === ayar.renk);
+  }
+
+  /* ---------- canlı fiyat (cTrader, yalnız izleme): saatler çizimlerle aynı dursun diye sunucu saatine (UTC+2) çevrilir ---------- */
+  const U2 = 7200, bosB = () => ({ t: [], o: [], h: [], l: [], c: [] }), it = (B, m) => { B.t.push(m.t); B.o.push(m.o); B.h.push(m.h); B.l.push(m.l); B.c.push(m.c); };
+  const diziye = L => { const B = bosB(); for (const m of L) it(B, m); return B; }, cek = B => ({ t: B.t.pop(), o: B.o.pop(), h: B.h.pop(), l: B.l.pop(), c: B.c.pop() });
+  let bag = null, H1 = null, H5 = null, cizZ = 0, duzZ = 0, eskiLazim = false;
+  function birles(E, Y2) { if (!E?.length) return Y2; if (!Y2.length) return E; const a = Y2[0].t, z = Y2.at(-1).t; return [...E.filter(m => m.t < a), ...Y2, ...E.filter(m => m.t > z)]; }
+  function canliKur() {                                                                 // geçmişten baştan kur
+    if (!H1?.length || !H5?.length) return; const son = Math.max(CAN?.t ?? 0, bag.simdi() + U2), acik = (m, x) => m && m.t + DK[x] > son ? m : null;
+    const r = chart && T === null ? ts.getVisibleLogicalRange() : null, eskiT = r && [S[tf].t[Math.max(0, Math.min(S[tf].t.length - 1, Math.floor(r.from)))], r.to - r.from, r.to > adet() - 2];
+    const L15 = grupla(diziye(H5), 900), C = {}; S[1] = diziye(H1); S[5] = diziye(H5); S[15] = L15;
+    for (const x of TFS) { const B = S[x], i = B.t.length - 1, m = { t: B.t[i], o: B.o[i], h: B.h[i], l: B.l[i], c: B.c[i] }; C[x] = acik(m, x); if (C[x]) cek(B); }
+    CAN = { t: Math.max(CAN?.t ?? 0, H1.at(-1).t + 1), C, tamam: CAN?.tamam ?? 0 }; for (const x of TFS) delete H[x]; bos = null; if (!chart) return grafikKur(); if (T !== null) return;
+    mumlar(); hesap(); if (!r) return; if (eskiT[2]) return sona();
+    const i = alt(S[tf].t, eskiT[0]) - 1; if (i >= 0) ts.setVisibleLogicalRange({ from: i, to: i + eskiT[1] });
+  }
+  function canliMum(m) {                                                                // oluşan 1 dk mumu üç dilime de işle
+    const { C } = CAN; let kap5 = false;
+    for (const x of TFS) {
+      const z = Math.floor(m.t / DK[x]) * DK[x], B = S[x]; let c = C[x];
+      if (!c && B.t.at(-1) === z) { c = C[x] = cek(B); delete H[x]; bos = null; }          // erken kapanmış sayılan mumu geri aç
+      if (c && z < c.t) return; if (c && z > c.t) { it(B, c); delete H[x]; c = C[x] = null; if (x === 5) kap5 = true; }
+      if (!c) { if (B.t.at(-1) >= z) return; C[x] = { ...m, t: z }; } else if (x === 1) C[x] = { ...m }; else { c.h = Math.max(c.h, m.h); c.l = Math.min(c.l, m.l); c.c = m.c; }
+    }
+    if (kap5) { clearTimeout(duzZ); duzZ = setTimeout(duzelt, 3000); }
+  }
+  async function duzelt() {                                                              // son mumları sunucunun listesiyle karşılaştır, kaçan fiyat varsa düzelt
+    if (bag?.durum !== 'canli') return;
+    try {
+      const u = bag.simdi(), bas = Math.min(u - 1800, CAN.tamam - U2 - 600), kay = L => L.map(m => ({ ...m, t: m.t + U2 })), a = kay(await bag.mumlar(1, bas)), b = kay(await bag.mumlar(5, bas - 1800)); let fark = 0; if (!a.length || !b.length) return;
+      for (const [x, L] of [[1, a], [5, b]]) for (const m of L) { const B = S[x], i = alt(B.t, m.t) - 1; if (B.t[i] === m.t && ['o', 'h', 'l', 'c'].some(q => Math.abs(B[q][i] - m[q]) > .004)) { for (const q of ['o', 'h', 'l', 'c']) B[q][i] = m[q]; fark++; } else if (B.t[i] !== m.t && m.t < (CAN.C[x]?.t ?? Infinity) && m.t + DK[x] <= CAN.t) fark = 999; }
+      CAN.tamam = a.at(-1).t; if (!fark) return; if (fark >= 999) { H1 = birles(tumu(1), a); H5 = birles(tumu(5), b); return canliKur(); }
+      const G = grupla({ t: S[5].t.slice(-12), o: S[5].o.slice(-12), h: S[5].h.slice(-12), l: S[5].l.slice(-12), c: S[5].c.slice(-12) }, 900);
+      G.t.forEach((t, j) => { if (!j) return; const i = alt(S[15].t, t) - 1; if (S[15].t[i] === t) for (const q of ['o', 'h', 'l', 'c']) S[15][q][i] = G[q][j]; });
+      for (const x of TFS) delete H[x]; bos = null; if (T === null) { mumlar(); hesap(); }
+    } catch { /* bir sonraki kapanışta yeniden */ }
+  }
+  const tumu = x => { const B = S[x], L = B.t.map((t, i) => ({ t, o: B.o[i], h: B.h[i], l: B.l[i], c: B.c[i] })); if (CAN.C[x]) L.push(CAN.C[x]); return L; };
+  function canliTik(q) {
+    if (!CAN) return; CAN.t = Math.max(CAN.t, q.t + U2); const b = Math.floor((q.t + U2) / 60) * 60, c = CAN.C[1];
+    canliMum(q.mum ? { ...q.mum, t: q.mum.t + U2 } : c?.t === b ? { ...c, h: Math.max(c.h, q.bid), l: Math.min(c.l, q.bid), c: q.bid } : { t: b, o: q.bid, h: q.bid, l: q.bid, c: q.bid });
+    if (!cizZ) cizZ = setTimeout(() => { cizZ = 0; if (!CAN || T !== null) return; const o = n, eskiI = I; mumlar(true); const once = hesap(); if (n > o) { olaylar(o, once, eskiI); sonucla(); cubuk(); } }, 200);
+  }
+  async function canliGecmis(x, L) {
+    L = L.map(m => ({ ...m, t: m.t + U2 })); const eski = CAN ? tumu(x) : null, bitisik = eski?.length && L.length && eski.at(-1).t >= L[0].t;
+    if (x === 5) { H5 = bitisik ? birles(eski, L) : L; return; } H1 = bitisik ? birles(eski, L) : L; if (!H1.length) return; canliKur(); CAN.tamam = (L.at(-1) ?? H1.at(-1)).t; if (!bitisik) eskiLazim = true;
+  }
+  async function canliTamamla() {                                                       // bağlanınca: önce aradaki mumlar, sonra eski günler
+    const b = bag; if (!CAN) return; await duzelt(); if (b !== bag || !eskiLazim) return;
+    try {
+      const kay = L => L.map(m => ({ ...m, t: m.t + U2 })), a5 = kay(await b.eski(5, S[5].t[0] - U2, 45)), a1 = kay(await b.eski(1, S[1].t[0] - U2, 7)); if (b !== bag || b.durum !== 'canli') return;
+      eskiLazim = false; H5 = birles(a5, tumu(5)); H1 = birles(a1, tumu(1)); canliKur();
+    } catch { /* kopmuş; yeniden bağlanınca sürer */ }
+  }
+  function canliBaslat(k) {
+    bag?.kes(); bag = new Canli(k, { hal: canliHal, gecmis: canliGecmis, tik: canliTik, kimlik: y => yaz('ctrader', y) }, k.adres); bag.baslat();
+  }
+  function bosEkran(yz, dugme = true) {                                                   // grafik daha yokken
+    const b = document.createElement('button'), p = document.createElement('p'); p.textContent = yz; b.className = 'ana'; b.type = 'button'; b.textContent = 'cTrader’a bağlan'; b.onclick = () => $('canliAc').click();
+    $('bekle').replaceChildren(p, ...(dugme ? [b] : [])); $('bekle').hidden = false;
+  }
+  function canliHal(kod, metin) {
+    if (!chart) bosEkran(kod === 'kapali' ? 'Canlı altın fiyatı için cTrader’a bağlan.' : kod === 'hata' ? metin : kod === 'koptu' ? metin + '. Yeniden denenecek.' : 'Mumlar geliyor', kod === 'kapali' || kod === 'hata');
+    if (kod === 'canli') setTimeout(canliTamamla, 800);
+    const e = $('canli'); e.hidden = kod === 'kapali'; e.dataset.hal = kod; e.textContent = { canli: 'canlı', baglaniyor: 'bağlanıyor', koptu: 'koptu', hata: 'bağlanamadı' }[kod] ?? '';
+    $('canliYazi').textContent = kod === 'canli' ? 'Bağlı' + (bag.broker ? ': ' + bag.broker + ' demo hesabı' : '') + (bag.izin === 'islem' ? '. Bu izin işlem de açabiliyor, burası yalnız fiyat okur.' : '. İzin yalnız izleme.') : kod === 'kapali' ? (CAN || !chart ? 'Kapalı.' + (CAN ? ' Grafik son gelen fiyatta durdu.' : '') : 'Kapalı. Sayfadaki mumlar 23 Aralık’ta bitiyor.') : metin;
+    $('canliAc').textContent = kod === 'kapali' || kod === 'hata' ? 'cTrader’a bağlan' : 'Bağlantıyı kes'; if (kod === 'hata') haber(metin);
+  }
+  function canliHazirla(yalniz) {
+    if (window.claude?.use || !window.Canli) return;                                     // claude.ai içindeki sayfa dışarı bağlanamaz
+    $('canliBolum').hidden = false; const k = oku('ctrader', null), A = ['id', 'gizli', 'izin', 'yenile'];
+    $('canliAc').onclick = () => { if (bag && !['kapali', 'hata'].includes(bag.durum)) { bag.kes(); const y = oku('ctrader', null); if (y) yaz('ctrader', { ...y, kapali: 1 }); return; } const y = oku('ctrader', {}) ?? {}; for (const a of A) $('c_' + a).value = y[a] ?? ''; $('ayar').close(); $('baglan').showModal(); };
+    $('baglanForm').onsubmit = e => { if (e.submitter?.value !== 'bagla') return; e.preventDefault(); const y = Object.fromEntries(A.map(a => [a, $('c_' + a).value.trim()])); if (!y.id || !y.gizli || !y.izin) { $('baglanHata').textContent = 'İlk üç kutu dolu olmalı.'; return; } $('baglanHata').textContent = ''; const es = oku('ctrader', {}); yaz('ctrader', { ...(es?.adres ? { adres: es.adres } : {}), ...y }); $('baglan').close(); canliBaslat(oku('ctrader', y)); };
+    $('unut').onclick = () => { try { localStorage.removeItem('grafik.ctrader'); } catch { } for (const a of A) $('c_' + a).value = ''; bag?.kes(); $('baglan').close(); haber('cTrader bilgileri bu cihazdan silindi'); };
+    addEventListener('visibilitychange', () => { if (!document.hidden) bag?.uyan(); }); addEventListener('online', () => bag?.uyan());
+    if (k?.id && !k.kapali) canliBaslat(k); else if (yalniz) bosEkran('Canlı altın fiyatı için cTrader’a bağlan.');
+  }
+
+  async function basla() {
+    if (!window.LightweightCharts) throw Error('grafik parçası yüklenmedi');
+    if (!DK[tf]) tf = 5;
+    if (document.documentElement.dataset.yalnizCanli !== undefined) return canliHazirla(true);      // site kopyasında kayıtlı mum yok: ilk canlı mumlarla açılır
+    [S[1], S[5]] = await Promise.all([veri('m1'), veri('m5')]); S[15] = grupla(S[5], 900); grafikKur(); ortak(); canliHazirla();
+  }
+  function grafikKur() {
+    const LC = LightweightCharts; chart = LC.createChart(kap, {
+      autoSize: true, localization: { locale: 'tr-TR', timeFormatter: t => gun(t) + ' ' + saat(t) },
+      layout: { background: { color: '#ffffff' }, textColor: '#3a3f48', fontSize: 12, fontFamily: FT },
+      grid: { vertLines: { visible: false }, horzLines: { visible: false } }, crosshair: { mode: 0 },
+      rightPriceScale: { borderColor: '#dfe2e7', scaleMargins: { top: .12, bottom: .1 }, minimumWidth: 62 },
+      timeScale: { borderColor: '#dfe2e7', timeVisible: true, secondsVisible: false, minBarSpacing: 1.2, tickMarkFormatter: (t, tip) => tip <= 2 ? gun(t) : saat(t) },
+      kineticScroll: { touch: true, mouse: false }
+    });
+    seri = chart.addSeries(LC.CandlestickSeries, { priceLineColor: '#5c6370', priceLineStyle: 1 }); ts = chart.timeScale(); ps = chart.priceScale('right');
+    seri.attachPrimitive(katman); renkler(); mumlar(); hesap();
+    chart.subscribeCrosshairMove(p => { const m = p.seriesData?.get(seri); $('mum').textContent = m ? gun(p.time) + ' ' + saat(p.time) + '  A ' + f2(m.open) + '  Y ' + f2(m.high) + '  D ' + f2(m.low) + '  K ' + f2(m.close) : ''; });
+    ts.subscribeVisibleLogicalRangeChange(() => dugmeler());
+    requestAnimationFrame(() => { olc(); sona(); $('bekle').hidden = true; });
+  }
+
+  document.querySelector('header .dilim').addEventListener('click', e => { const b = e.target.closest('[data-tf]'); if (b && chart) dilim(+b.dataset.tf); });
+  $('arac').addEventListener('click', e => { const b = e.target.closest('[data-arac]'); if (b && chart) aracSec(b.dataset.arac); });
+  $('ipucu').lastElementChild.onclick = () => aracSec(null);
+  $('basla').onclick = () => {
+    const d = D.find(d => d.id === secili); if (!d || T === null) return; dur(); const ne = $('basla').textContent;
+    if (ne === 'Başlat') {
+      const kt = K.map(k => D.find(d => d.id === k.id)).filter(q => q.a - .5 <= d.a && q.u + .5 >= d.a).sort((a, b) => b.tf - a.tf)[0];
+      kaydet(D.map(q => q === d ? { ...d, b: T, ...(kt ? { kt: kt.tf } : {}) } : q), false); gecmis = []; $('geriAl').disabled = true; haber('Emir bekliyor. Mumları ilerlet');
+    } else { const c = [T, mumu(adet() - 1).c]; kaydet(D.map(q => q === d ? { ...d, c } : q), false); kaydet(D.map(q => q.id === d.id ? { ...q, r: I.get(d.id) } : q), false); const r = I.get(d.id); haber(r.hal === 'iptal' ? 'Emir iptal edildi' : 'Kapandı: ' + dolar(kar(d, r))); }
+    cubuk();
+  };
+  const cikar = f => D.flatMap(d => !f(d) ? [d] : d.b !== undefined ? [{ ...d, gizli: 1 }] : []);     // parasız işlem grafikten kalkar, defterde kalır
+  function defter() {
+    const L = $('liste'), I2 = D.filter(d => d.b !== undefined && d.r?.hal !== 'iptal').sort((a, b) => b.b - a.b), bit = I2.filter(d => d.r), top = bit.reduce((t, d) => t + kar(d, d.r), 0), k = h => bit.filter(d => d.r.hal === h).length;
+    $('ozet').textContent = !I2.length ? 'Henüz işlem yok. Geri sar, Long ya da Short çiz, Başlat’a bas.' : bit.length + ' biten işlem · ' + k('hedef') + ' hedef · ' + k('stop') + ' stop · ' + k('kapandi') + ' elle · toplam ' + dolar(top);
+    L.replaceChildren(...I2.map(d => {
+      const e = document.createElement('div'), a = document.createElement('button'), b = document.createElement('b'), i = document.createElement('small'), v = document.createElement('span'), x = document.createElement('button'), r = d.r;
+      b.textContent = (d.k === 'long' ? 'Long' : 'Short') + ' · ' + tam(d.b); i.textContent = f2(r?.gf ?? d.a) + (r ? ' → ' + f2(r.cf) : '') + ' · ' + (d.kt ? d.kt + ' dk kutundan' : 'kutu yok');
+      v.textContent = r ? dolar(kar(d, r)) : 'sürüyor'; v.className = !r ? '' : kar(d, r) >= 0 ? 'yes' : 'kir'; const s = document.createElement('span'); s.append(b, i); a.append(s, v); a.type = x.type = 'button'; x.textContent = 'Sil'; x.className = 'kir'; e.append(a, x);
+      a.onclick = () => { $('defter').close(); kaydet(D.map(q => { if (q.id !== d.id) return q; const { gizli, ...k } = q; return k; }), false); dur(); T = null; dilim(d.tf); sar(r ? r.cz : d.b); sec(d.id); };
+      x.onclick = () => { if (x.dataset.emin) { kaydet(D.filter(q => q.id !== d.id), false); defter(); } else { x.dataset.emin = 1; x.textContent = 'Emin misin?'; } };
+      return e;
+    }));
+  }
+  $('defterAc').onclick = () => { $('arac').classList.remove('acik'); defter(); $('defter').showModal(); }; $('defter').addEventListener('click', e => { if (e.target === $('defter')) $('defter').close(); });
+  $('cizimAc').onclick = () => $('arac').classList.toggle('acik'); addEventListener('pointerdown', e => { if (!e.target.closest('#arac')) $('arac').classList.remove('acik'); });
+  $('sil').onclick = () => { const id = secili; kaydet(cikar(d => d.id === id)); haber('Silindi. Üstteki okla geri alabilirsin'); }; $('bitti').onclick = () => sec(null);
+  $('geriAl').onclick = () => { if (!gecmis.length) return; const y = JSON.parse(gecmis.pop()); sec(null); kaydet(y, false); };
+  $('sigdir').onclick = () => { ps.setAutoScale(true); dugmeler(); }; $('sona').onclick = sona;
+  $('cik').onclick = sarBit; $('onceki').onclick = () => { dur(); adim(-1); }; $('sonraki').onclick = () => { dur(); adim(1); }; $('oynat').onclick = oynat;
+  $('hiz').onclick = () => { hiz = hiz === 1 ? 3 : hiz === 3 ? 8 : 1; $('hiz').textContent = hiz + 'x'; if (oynuyor) { dur(); oynat(); } };
+  $('ayarAc').onclick = () => $('ayar').showModal(); $('ayar').addEventListener('click', e => { if (e.target === $('ayar')) $('ayar').close(); });
+  for (const [id, a] of [['a_mum', 'mum'], ['a_disi', 'disi'], ['a_fvg', 'fvg']]) { $(id).checked = ayar[a]; $(id).onchange = e => { ayar[a] = e.target.checked; yaz('ayar', ayar); bos = null; hesap(); }; }
+  for (const b of document.querySelectorAll('[data-renk]')) b.onclick = () => { ayar.renk = b.dataset.renk; yaz('ayar', ayar); renkler(); };
+  let emin = 0; $('hepsi').onclick = e => { if (Date.now() - emin > 4000) { emin = Date.now(); e.target.textContent = 'Emin misin? Bir daha dokun'; setTimeout(() => e.target.textContent = 'Bütün çizimleri sil', 4000); } else { emin = 0; kaydet(cikar(() => true)); e.target.textContent = 'Bütün çizimleri sil'; $('ayar').close(); haber('Çizimler silindi. Üstteki okla geri alabilirsin'); } };
+  addEventListener('keydown', e => {
+    if (!chart || $('ayar').open || $('defter').open || $('baglan').open || e.altKey || e.metaKey) return; const k = e.key.toLowerCase();
+    if (e.ctrlKey) { if (k === 'z') $('geriAl').click(); return; }
+    const a = { k: 'kutu', q: 'qml', f: 'fl', b: 'fib', r: 'geri', t: 'trend', y: 'isin', o: 'olcu', d: 'firca', l: 'long', s: 'short' }[k];
+    if (a) aracSec(a); else if (k === 'escape') { if (arac) aracSec(null); else sec(null); } else if ((k === 'delete' || k === 'backspace') && secili) $('sil').click();
+    else if (T !== null && k === 'arrowright') { dur(); adim(1); e.preventDefault(); } else if (T !== null && k === 'arrowleft') { dur(); adim(-1); e.preventDefault(); } else if (T !== null && k === ' ') { oynat(); e.preventDefault(); }
+  });
+  basla().catch(e => { $('bekle').textContent = 'Grafik açılamadı: ' + e.message + '. Sayfayı yenile.'; });
+  window.Grafik = { islem, hesapDene: () => hesap(), get durum() { return { tf, T, n, kis, D, K, Y, bosN, ara, x0, W, Yuk, secili, arac, aday, I, S, CAN, bag }; }, X, PY, XT, sar, adim, dilim };  // sınama için
+}
