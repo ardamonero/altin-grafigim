@@ -12,7 +12,7 @@
   /* ---------- saklama: önce cihazda, sayfa claude.ai'deyse çizimler ortak yerde ---------- */
   const oku = (k, y) => { try { return JSON.parse(localStorage.getItem('grafik.' + k)) ?? y; } catch { return y; } };
   const yaz = (k, v) => { try { localStorage.setItem('grafik.' + k, JSON.stringify(v)); } catch { /* yer yoksa bu oturumda kalır */ } };
-  let D = oku('cizim', []), ayar = { mum: true, disi: true, fvg: true, swing: true, son: true, renk: 'bw', ...oku('ayar', {}) };
+  let D = oku('cizim', []), ayar = { mum: true, disi: true, fvg: true, swing: true, sfib: true, son: true, renk: 'bw', ...oku('ayar', {}) };
   let db = null, esit = new Set(oku('esit', [])); const bekleyen = new Map();
 
   /* ---------- durum ---------- */
@@ -111,10 +111,13 @@
     const B = S[dk], k = kapali(dk), bas = Math.max(0, k - 1500), im = [dk, k, B.t[bas], B.t[k - 1], B.c[k - 1]].join();
     if (es?.im !== im) {
       const P = {}; for (const a of ['t', 'o', 'h', 'l', 'c']) P[a] = B[a].slice(bas, k);
-      const x = Swing.gecmis(P, k - bas, { kucuk }).at(-1); es = { im, x: x && { y: x.y, t: P.t[x.b], bp: x.bp, ep: x.ep } };
+      const buyuk = Swing.gecmis(P, k - bas).at(-1); let x = buyuk;
+      if (kucuk) { x = Swing.son(P, k - bas).at(-1); if (buyuk && x && x.b < buyuk.b) x = buyuk; }   // küçük swing büyüğün içinde olmalı; ondan eskiyse ikisi tek bacaktır
+      const q = x && !kucuk ? Swing.kirilan(P, x, k - bas) : null;
+      es = { im, x: x && { y: x.y, t: P.t[x.b], te: P.t[x.e], bp: x.bp, ep: x.ep, kr: q && { p: q.p, t: P.t[q.i], t2: P.t[q.k] } } };
     }
     const m = kismi(dk, k), x = es.x;                          // oluşan mum yeni uç yaptıysa kenar onunla gider
-    if (x) x.uc = m ? (x.y > 0 ? Math.max(x.ep, m.h) : Math.min(x.ep, m.l)) : x.ep;
+    if (x) { x.uc = m ? (x.y > 0 ? Math.max(x.ep, m.h) : Math.min(x.ep, m.l)) : x.ep; x.canli = x.uc !== x.ep; }
     return es;
   }
   function sonSwing() {
@@ -175,18 +178,30 @@
       if (x1 < W) {
         c.strokeStyle = 'rgba(40,80,170,.6)'; c.lineWidth = 1; c.setLineDash([]); c.beginPath();
         for (const y of [yb, yu]) { const z = Math.round(y) + .5; c.moveTo(x1, z); c.lineTo(W, z); } c.stroke();
+        sw.fz = [];
+        if (ayar.sfib) {                                         // hocanın seviyeleri: uç 0, baş 1; sığmayan yazı atlanır, çizgi kalır
+          for (const o of [.5, .382, .618, .236, .786, .705]) {
+            const y = yu + (yb - yu) * o; if (y < 0 || y > Yuk) continue;
+            c.strokeStyle = o === .5 ? 'rgba(107,75,184,.75)' : 'rgba(107,75,184,.42)'; c.lineWidth = 1; c.setLineDash(o === .5 ? [] : [4, 4]); c.beginPath(); c.moveTo(x1, Math.round(y) + .5); c.lineTo(W, Math.round(y) + .5); c.stroke();
+            if (sw.fz.every(q => Math.abs(q[1] - y) >= 13)) sw.fz.push([o, y]);
+          }
+          c.setLineDash([]);
+        }
+        if (x.kr) {                                              // kırdığı yer: tepeden/dipten onu kapanışla geçen muma kadar
+          const k1 = X(yer(x.kr.t)), k2 = X(Math.min(adet() - 1, yer(x.kr.t2 + 900 - DK[tf]))) + ara / 2, y = PY(x.kr.p);
+          if (k2 > 0 && k1 < W && y > 0 && y < Yuk) { c.strokeStyle = '#1f6fd0'; c.lineWidth = 2; c.beginPath(); c.moveTo(k1, y); c.lineTo(k2, y); c.stroke(); }
+        }
         const ic = yb >= 0 && yb <= Yuk, gor = Math.max(yb, yu) > 0 && Math.min(yb, yu) < Yuk;   // başı ekran dışındaysa yazı kenarda, fiyatıyla
         sw.yz = null; if (gor) { c.textAlign = 'right'; const ad = (x.y > 0 ? '▲' : '▼') + ' 15 dk son swing' + (ic ? '' : ', başı ' + f2(x.bp)), y = Math.min(Yuk - 12, Math.max(12, yb + (x.y > 0 ? 12 : -12))); yazi(c, ad, W - 8, y, '#2850aa', '600 11.5px ' + FT); sw.yz = [W - 8 - c.measureText(ad).width, W - 8, y]; }
+        c.textAlign = 'right'; sw.fz = sw.fz.filter(q => !sw.yz || Math.abs(q[1] - sw.yz[2]) >= 14); for (const [o, y] of sw.fz) yazi(c, String(o), W - 8, y, RENK.fib, '600 11px ' + FT);
       }
     }
-    if (hrk?.x && !hrk.ayni) {                                 // son hareket: hocanın dairesi gibi, yalnız o mumları sarar
-      const x = hrk.x, x1 = X(yer(x.t)) - ara * .9, x2 = Math.min(W - 2, X(adet() - 1) + ara * .9), y1 = PY(Math.max(x.bp, x.uc)) - 5, y2 = PY(Math.min(x.bp, x.uc)) + 5;
+    if (hrk?.x && !hrk.ayni) {                                 // son küçük swing: hocanın dairesi gibi, yalnız o bacağı sarar
+      const x = hrk.x, son = x.canli ? adet() - 1 : Math.min(adet() - 1, yer(x.te + 900 - DK[tf])), x1 = X(yer(x.t)) - ara * .9, x2 = Math.min(W - 2, X(son) + ara * .9), y1 = PY(Math.max(x.bp, x.uc)) - 5, y2 = PY(Math.min(x.bp, x.uc)) + 5;
+      hrk.yz = hrk.kt = null;
       if (x1 < W && x2 > 0 && y2 > 0 && y1 < Yuk) {
         c.strokeStyle = 'rgba(196,84,0,.9)'; c.lineWidth = 1.4; c.setLineDash([5, 4]); c.beginPath(); c.roundRect(x1, y1, x2 - x1, y2 - y1, Math.min(10, (x2 - x1) / 2, (y2 - y1) / 2)); c.stroke(); c.setLineDash([]);
-        c.textAlign = 'left'; const ad = (x.y > 0 ? '▲' : '▼') + ' 15 dk son hareket'; c.font = '600 11.5px ' + FT; const g = c.measureText(ad).width, sag = x2 + 6 + g < W;
-        const yx = sag ? x2 + 6 : Math.max(4, W - g - 6), m = sw?.yz; let yy = sag ? Math.min(Yuk - 12, Math.max(12, x.y > 0 ? y1 + 7 : y2 - 7)) : Math.min(Yuk - 12, y2 + 12);
-        if (m && Math.abs(yy - m[2]) < 16 && yx < m[1] + 4 && yx + g > m[0] - 4) yy = m[2] + (m[2] > Yuk / 2 ? -16 : 16);   // mavi yazının üstüne binmesin
-        yazi(c, ad, yx, yy, '#b34d00', '600 11.5px ' + FT); hrk.yz = [yx, yx + g, yy];
+        hrk.kt = [x1, x2, y1, y2];
       }
     }
     for (const d of liste()) {
@@ -226,7 +241,7 @@
       }
       if (d.id === secili) for (const t of tutamaklar(d)) { c.beginPath(); c.arc(t.x, t.y, 7, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2.4; c.strokeStyle = '#0b57d0'; c.stroke(); }
     }
-    mumYazilari(c); emirler?.ciz();
+    const dolu = mumYazilari(c); kucukYazi(c, dolu); emirler?.ciz();
     if (aday && !IKI[aday.k] && aday.k !== 'firca') { const x = X(yer(aday.t)); c.strokeStyle = 'rgba(11,87,208,.55)'; c.lineWidth = 1.2; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, Yuk); c.stroke(); c.setLineDash([]); if (aday.k === 'geri') { c.fillStyle = 'rgba(255,255,255,.72)'; c.fillRect(x + ara / 2, 0, W, Yuk); } }
   }
   const olcuYazi = d => { const f = d.p2 - d.a; return dolar(f) + ' · ' + Math.round(Math.abs(f) * 100) + ' puan'; };
@@ -245,6 +260,16 @@
       if (!ok) continue;
       sat.forEach((s, j) => yazi(c, s, x, (r.y > 0 ? y : y - b) + 7 + j * 14, renk, font));
     }
+    return dolu;
+  }
+  function kucukYazi(c, dolu) {
+    if (!hrk?.kt || !hrk.x || hrk.ayni) return;
+    const [x1, x2, y1, y2] = hrk.kt, yu = hrk.x.y > 0, ad = (yu ? '▲' : '▼') + ' son küçük swing'; c.font = '600 11.5px ' + FT; c.textAlign = 'left';
+    const g = c.measureText(ad).width, sol = Math.max(4, Math.min(W - g - 6, x1)), sag = Math.max(4, Math.min(W - g - 6, x2 - g)), ust = y1 - 9, alt = y2 + 10, D = [...dolu];
+    if (sw?.yz) D.push([sw.yz[0], sw.yz[1], sw.yz[2] - 7, sw.yz[2] + 7]); for (const q of sw?.fz ?? []) D.push([W - 42, W, q[1] - 6, q[1] + 6]);
+    const Q = (yu ? [ust, alt] : [alt, ust]).flatMap(y => [0, 14, 28, 42].flatMap(k => { const v = y + (y === ust ? -k : k); return [[sol, v], [sag, v]]; })).filter(q => q[1] >= 10 && q[1] <= Yuk - 10);
+    const [yx, yy] = Q.find(([a, b]) => !D.some(q => a < q[1] && a + g > q[0] && b - 7 < q[3] && b + 7 > q[2])) ?? Q[0] ?? [sol, Math.min(Yuk - 12, Math.max(12, ust))];
+    yazi(c, ad, yx, yy, '#b34d00', '600 11.5px ' + FT); hrk.yz = [yx, yx + g, yy];
   }
   function ikiSatir(s) { if (s.length < 13) return [s]; let e = -1; for (let i = s.indexOf(' '); i >= 0; i = s.indexOf(' ', i + 1)) if (e < 0 || Math.abs(i - s.length / 2) < Math.abs(e - s.length / 2)) e = i; return e < 0 ? [s] : [s.slice(0, e), s.slice(e + 1)]; }
 
@@ -606,7 +631,7 @@
   $('cik').onclick = sarBit; $('onceki').onclick = () => { dur(); adim(-1); }; $('sonraki').onclick = () => { dur(); adim(1); }; $('oynat').onclick = oynat;
   $('hiz').onclick = () => { hiz = hiz === 1 ? 3 : hiz === 3 ? 8 : 1; $('hiz').textContent = hiz + 'x'; if (oynuyor) { dur(); oynat(); } };
   $('ayarAc').onclick = () => $('ayar').showModal(); $('ayar').addEventListener('click', e => { if (e.target === $('ayar')) $('ayar').close(); });
-  for (const [id, a] of [['a_mum', 'mum'], ['a_disi', 'disi'], ['a_fvg', 'fvg'], ['a_swing', 'swing'], ['a_son', 'son']]) { $(id).checked = ayar[a]; $(id).onchange = e => { ayar[a] = e.target.checked; yaz('ayar', ayar); bos = null; hesap(); }; }
+  for (const [id, a] of [['a_mum', 'mum'], ['a_disi', 'disi'], ['a_fvg', 'fvg'], ['a_swing', 'swing'], ['a_sfib', 'sfib'], ['a_son', 'son']]) { $(id).checked = ayar[a]; $(id).onchange = e => { ayar[a] = e.target.checked; yaz('ayar', ayar); bos = null; hesap(); }; }
   for (const b of document.querySelectorAll('[data-renk]')) b.onclick = () => { ayar.renk = b.dataset.renk; yaz('ayar', ayar); renkler(); };
   let emin = 0; $('hepsi').onclick = e => { if (Date.now() - emin > 4000) { emin = Date.now(); e.target.textContent = 'Emin misin? Bir daha dokun'; setTimeout(() => e.target.textContent = 'Bütün çizimleri sil', 4000); } else { emin = 0; kaydet(cikar(() => true)); e.target.textContent = 'Bütün çizimleri sil'; $('ayar').close(); haber('Çizimler silindi. Üstteki okla geri alabilirsin'); } };
   addEventListener('keydown', e => {
