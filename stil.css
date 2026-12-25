@@ -1,7 +1,7 @@
 :root{color-scheme:light;--ink:#14161a;--soluk:#5c6370;--cizgi:#dfe2e7;--zemin:#fff;--sec:#0b57d0;--secZemin:#e7efff;--kirmizi:#b3261e}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
-body{margin:0;height:100dvh;overflow:hidden;background:var(--zemin);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;grid-template:"ust" auto "alan" minmax(0,1fr) "sarma" auto "arac" auto/minmax(0,1fr);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none;-webkit-user-select:none}
+body{margin:0;height:100dvh;overflow:hidden;background:var(--zemin);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;grid-template:"ust" auto "alan" minmax(0,1fr) "emir" auto "sarma" auto "arac" auto/minmax(0,1fr);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none;-webkit-user-select:none}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;background:none;border:0;border-radius:8px;min-height:44px;padding:0 12px;cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible{outline:2px solid var(--sec);outline-offset:-2px}
@@ -45,6 +45,19 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9
 #canliBolum{display:grid;gap:10px}#canliAc{border:1px solid var(--cizgi);font-weight:600}
 .alan{display:grid;gap:4px;justify-content:stretch;min-height:0;cursor:auto}.alan input{font:inherit;font-size:16px;width:100%;min-height:46px;border:1px solid #9aa1ad;border-radius:10px;padding:0 12px;background:#fff;color:inherit;user-select:text;-webkit-user-select:text}
 #baglanHata:empty{display:none}#baglanHata{color:var(--kirmizi)}
+#hesaplar{display:grid;gap:6px}#hesaplar button{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--cizgi);text-align:left}#hesaplar b{font-weight:550}#hesaplar small{font-size:14px;color:var(--soluk);font-variant-numeric:tabular-nums}#hesaplar button[aria-pressed=true]{border-color:var(--sec);background:var(--secZemin)}
+#emirCubuk{grid-area:emir;border-top:1px solid var(--cizgi);background:#fff;padding:5px 8px;font-variant-numeric:tabular-nums}
+#emirCubuk .al,#emirCubuk .sat{color:#fff;font-weight:600;background:var(--sec)}#emirCubuk .sat{background:#c62828}
+#eBos{display:flex;align-items:center;gap:8px}#eBos button{flex:1}#eBos small{color:var(--soluk);font-size:13px}
+#eTas{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}#eTas .dilim button{min-height:38px}#eBilgi{font-size:14px;color:var(--soluk);text-align:right}#eVaz{border:1px solid var(--cizgi)}
+#eAcik{margin-top:5px;display:flex;align-items:center;justify-content:space-between;gap:10px}#eHal{display:grid;line-height:1.25}#eHal small{font-size:13px;color:var(--soluk)}#eKapat{border:1px solid var(--cizgi);font-weight:600;min-width:108px;white-space:nowrap;flex:none}
+#hatlar{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+.hat{position:absolute;top:0;left:0;height:0;--r:var(--sec)}.hat::before{content:"";position:absolute;left:0;right:0;top:-1px;border-top:2px solid var(--r)}.hat.sat{--r:#c62828}.hat.hedef{--r:#0a7d32}.hat.stop{--r:#c62828}.hat.stop::before,.hat.hedef::before,.hat.taslak::before{border-top-style:dashed}.hat.disarda::before{display:none}.hat.sonuk{opacity:.45}
+.hat button{pointer-events:auto;z-index:1;position:absolute;left:8px;top:calc(var(--k,0px) - 15px);min-height:30px;padding:0 9px;border-radius:7px;background:var(--r);color:#fff;font-size:13px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;touch-action:none;cursor:default}
+.hat button.tutulur,.hat button.ek{cursor:ns-resize}.hat button::after{content:"";position:absolute;inset:-7px 0}.hat.giris{display:flex}.hat.giris button{position:relative;margin-left:8px;left:0;flex:none}.hat.giris button.ek{margin-left:5px;background:#fff;color:#0a7d32;border:1px solid #0a7d32}
+.hat.kisa::before{border-top-width:1px;opacity:.7}.hat.kisa button{min-height:23px;padding:0 6px;font-size:12px;border-radius:5px;top:calc(var(--k,0px) - 11.5px)}.hat.kisa button::after{inset:-1px 0}.hat.kisa.hedef button.tutulur{right:8px}
+.hat.giris button.kx{color:#333;border-color:#999;min-width:34px;cursor:pointer}.hat.giris button.st{color:#c62828;border-color:#c62828}
+.hat.stop button,.hat.hedef button{left:auto;right:8px}.hat.hedef button.ek{right:8px;width:34px;padding:0;cursor:pointer;font-size:17px}.hat.hedef button.tutulur{right:46px}
 #arac{position:relative}
 #diger{display:none;position:absolute;z-index:8;left:0;right:0;bottom:100%;grid-template-columns:repeat(4,1fr);gap:4px;background:#fff;border-top:1px solid var(--cizgi);box-shadow:0 -6px 18px #0002;padding:8px 6px}
 #arac.acik #diger{display:grid}
@@ -73,6 +86,7 @@ input[type=checkbox]:checked{background:var(--sec)}input[type=checkbox]:checked:
  #arac button{flex:none;min-height:50px;padding:4px 0}#ayarAc{margin-top:auto!important}
  .ad{flex:none;flex-direction:row;gap:12px;align-items:baseline;margin-right:16px}.ad b{font-size:17px}
  #geriAl{margin-left:auto}
+ #emirCubuk{grid-area:alan;align-self:start;justify-self:start;z-index:4;margin:10px;border:1px solid var(--cizgi);border-radius:12px;box-shadow:0 2px 10px #0002;min-width:290px}
  dialog{margin:auto;border-radius:18px}
 }
 @media(max-width:380px){.dilim button{padding:0 8px}#arac button{font-size:13px;letter-spacing:-.03em}}

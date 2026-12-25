@@ -2,7 +2,7 @@
 <html lang="tr" data-yalniz-canli>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; connect-src wss://demo.ctraderapi.com:5036; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; connect-src wss://demo.ctraderapi.com:5036 wss://live.ctraderapi.com:5036; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#ffffff">
@@ -29,8 +29,18 @@
   <button id="sigdir" hidden>Sığdır</button>
   <button id="sona" hidden aria-label="Son muma git"><svg viewBox="0 0 24 24"><path d="m6 5 7 7-7 7M17 5v14"/></svg></button>
   <div id="haber" role="status" hidden></div>
+  <div id="hatlar"></div>
   <div id="bekle">Mumlar yükleniyor</div>
 </main>
+
+<section id="emirCubuk" aria-label="Al ve sat" hidden>
+  <div id="eBos"><button id="eSat" class="sat">Sat <b></b></button><small>demo</small><button id="eAl" class="al">Al <b></b></button></div>
+  <div id="eTas" hidden>
+    <div class="dilim" role="group" aria-label="Emir türü"><button id="ePiyasa">Piyasa</button><button id="eLimit">Limit</button></div><span id="eBilgi"></span>
+    <button id="eVaz">Vazgeç</button><button id="eGonder" class="al"></button>
+  </div>
+  <div id="eAcik" hidden><span id="eHal"><b></b><small></small></span><button id="eKapat">Kapat</button></div>
+</section>
 
 <section id="sarma" aria-label="Geri sarma" hidden>
   <button id="cik">Bitir</button>
@@ -70,6 +80,7 @@
     <div id="canliBolum" hidden>
       <h2>Canlı fiyat</h2>
       <p id="canliYazi">Kapalı. Sayfadaki mumlar 23 Aralık’ta bitiyor.</p>
+      <div id="hesaplar" role="group" aria-label="Hesap" hidden></div>
       <button type="button" id="canliAc">cTrader’a bağlan</button>
     </div>
     <h2>Çizimler</h2>
@@ -83,7 +94,7 @@
 <dialog id="baglan">
   <form method="dialog" id="baglanForm" autocomplete="off">
     <h2>cTrader’a bağlan</h2>
-    <p>Kodlar openapi.ctrader.com sayfanda. Yalnız bu cihazda saklanır ve yalnız cTrader’a gider. Sayfa fiyatı okur, emir göndermez.</p>
+    <p>Kodlar openapi.ctrader.com sayfanda. Yalnız bu cihazda saklanır ve yalnız cTrader’a gider. Emir yalnız demo hesapta, sen basınca gider.</p>
     <label class="alan"><b>Client ID</b><input id="c_id" autocomplete="off" spellcheck="false"></label>
     <label class="alan"><b>Secret</b><input id="c_gizli" type="password" autocomplete="off"></label>
     <label class="alan"><b>Access token</b><input id="c_izin" type="password" autocomplete="off"></label>
@@ -108,6 +119,7 @@
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js" integrity="sha384-qGyrXqhWsMe1Lr86L5fJi0yolgjPNWh66KdDZpqJs28GQzwhNfqrIi26VP6NJ0EP" crossorigin="anonymous"></script>
 <script src="motor.js"></script>
 <script src="canli.js"></script>
+<script src="emir.js"></script>
 <script src="grafik.js"></script>
 </body>
 </html>

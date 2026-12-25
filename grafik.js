@@ -149,6 +149,7 @@
     return { x1: X(yer(d.t)) - ara / 2, x2: bit !== null ? X(bit) + ara / 2 : W, y1: PY(d.u), y2: PY(d.a), bitti: bit !== null, k };
   }
   function yazi(c, s, x, y, renk, font) { c.font = font; c.lineWidth = 3.5; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeText(s, x, y); c.fillStyle = renk; c.fillText(s, x, y); }
+  let emirler = null;                                          // Al/Sat çubuğu ve işlem çizgileri (emir.js)
   const FT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
 
   function ustKatman(c) {
@@ -190,7 +191,7 @@
       }
       if (d.id === secili) for (const t of tutamaklar(d)) { c.beginPath(); c.arc(t.x, t.y, 7, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2.4; c.strokeStyle = '#0b57d0'; c.stroke(); }
     }
-    mumYazilari(c);
+    mumYazilari(c); emirler?.ciz();
     if (aday && !IKI[aday.k] && aday.k !== 'firca') { const x = X(yer(aday.t)); c.strokeStyle = 'rgba(11,87,208,.55)'; c.lineWidth = 1.2; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, Yuk); c.stroke(); c.setLineDash([]); if (aday.k === 'geri') { c.fillStyle = 'rgba(255,255,255,.72)'; c.fillRect(x + ara / 2, 0, W, Yuk); } }
   }
   const olcuYazi = d => { const f = d.p2 - d.a; return dolar(f) + ' · ' + Math.round(Math.abs(f) * 100) + ' puan'; };
@@ -401,8 +402,8 @@
   }
   function sona() { const g = Math.min(110, Math.max(28, W / (W < 700 ? 8.5 : 9.5))); const m = adet() - 1 + Math.max(4, g * .16); ts.setVisibleLogicalRange({ from: m - g, to: m }); ps.setAutoScale(true); setTimeout(dugmeler, 30); }
   function sonucla() { if (D.some(d => !d.r && I.get(d.id)?.cz)) kaydet(D.map(d => { const r = I.get(d.id); return r?.cz && !d.r ? { ...d, r } : d; }), false); }   // biten parasız işlemi deftere yaz
-  function sar(t) { T = t; $('sarma').hidden = false; K = []; mumlar(); hesap(); sonucla(); cubuk(); requestAnimationFrame(() => { olc(); sona(); }); }
-  function sarBit() { dur(); T = null; $('sarma').hidden = true; mumlar(); hesap(); sonucla(); cubuk(); requestAnimationFrame(() => { olc(); sona(); }); }
+  function sar(t) { T = t; $('sarma').hidden = false; emirler?.ciz(); K = []; mumlar(); hesap(); sonucla(); cubuk(); requestAnimationFrame(() => { olc(); sona(); }); }
+  function sarBit() { dur(); T = null; $('sarma').hidden = true; mumlar(); hesap(); sonucla(); cubuk(); requestAnimationFrame(() => { olc(); sona(); }); emirler?.ciz(); }
   function olaylar(o, once, eskiI) {                            // yeni mumla ne oldu: işaret, kutuya geliş, parasız işlem
     const yz = Y.filter(r => r.k && r.i >= o), gel = K.find(k => k.deg && k.bit >= n && once.get(k.id) && !once.get(k.id).deg);
     const olay = D.filter(d => !d.r && I.get(d.id) && I.get(d.id).hal !== eskiI.get(d.id)?.hal).map(d => [d, I.get(d.id)]);
@@ -471,7 +472,7 @@
   function canliTik(q) {
     if (!CAN) return; CAN.t = Math.max(CAN.t, q.t + U2); const b = Math.floor((q.t + U2) / 60) * 60, c = CAN.C[1];
     canliMum(q.mum ? { ...q.mum, t: q.mum.t + U2 } : c?.t === b ? { ...c, h: Math.max(c.h, q.bid), l: Math.min(c.l, q.bid), c: q.bid } : { t: b, o: q.bid, h: q.bid, l: q.bid, c: q.bid });
-    if (!cizZ) cizZ = setTimeout(() => { cizZ = 0; if (!CAN || T !== null) return; const o = n, eskiI = I; mumlar(true); const once = hesap(); if (n > o) { olaylar(o, once, eskiI); sonucla(); cubuk(); } }, 200);
+    if (!cizZ) cizZ = setTimeout(() => { cizZ = 0; if (!CAN || T !== null) return; const o = n, eskiI = I; mumlar(true); const once = hesap(); if (n > o) { olaylar(o, once, eskiI); sonucla(); cubuk(); } }, 200); if (T !== null) emirler?.ciz();
   }
   async function canliGecmis(x, L) {
     L = L.map(m => ({ ...m, t: m.t + U2 })); const eski = CAN ? tumu(x) : null, bitisik = eski?.length && L.length && eski.at(-1).t >= L[0].t;
@@ -485,7 +486,14 @@
     } catch { /* kopmuş; yeniden bağlanınca sürer */ }
   }
   function canliBaslat(k) {
-    bag?.kes(); bag = new Canli(k, { hal: canliHal, gecmis: canliGecmis, tik: canliTik, kimlik: y => yaz('ctrader', y) }, k.adres); bag.baslat();
+    bag?.kes(); bag = new Canli(k, { hal: canliHal, gecmis: canliGecmis, tik: canliTik, kimlik: y => yaz('ctrader', y), hesaplar: canliHesaplar, islemler: () => emirler?.ciz(), olay: e => emirler?.olay(e) }, k.adres); bag.baslat();
+  }
+  let sonHesap = null; const hesapAdi = h => (h.broker || 'cTrader') + (h.gercek ? ' · gerçek' : ' · demo');
+  function canliHesaplar(L, h) {                                                         // izin verilen hesaplar; seçilenin mumları gelir
+    const y = oku('ctrader', {}); yaz('ctrader', { ...y, hesap: h.id, gercek: h.gercek });
+    if (sonHesap !== null && sonHesap !== h.id) { if (T !== null) sarBit(); H1 = H5 = CAN = null; eskiLazim = false; clearTimeout(duzZ); }      // iki brokerın mumu karışmasın
+    sonHesap = h.id; const k = $('hesaplar'); k.hidden = L.length < 2;
+    k.replaceChildren(...L.map(q => { const b = document.createElement('button'), a = document.createElement('b'), i = document.createElement('small'); b.type = 'button'; a.textContent = hesapAdi(q); i.textContent = q.no; b.append(a, i); b.setAttribute('aria-pressed', q.id === h.id); b.onclick = () => { if (q.id === bag?.secili?.id && bag.durum !== 'hata') return; const y = { ...oku('ctrader', {}), hesap: q.id, gercek: q.gercek }; yaz('ctrader', y); canliBaslat(y); }; return b; }));
   }
   function bosEkran(yz, dugme = true) {                                                   // grafik daha yokken
     const b = document.createElement('button'), p = document.createElement('p'); p.textContent = yz; b.className = 'ana'; b.type = 'button'; b.textContent = 'cTrader’a bağlan'; b.onclick = () => $('canliAc').click();
@@ -495,15 +503,16 @@
     if (!chart) bosEkran(kod === 'kapali' ? 'Canlı altın fiyatı için cTrader’a bağlan.' : kod === 'hata' ? metin : kod === 'koptu' ? metin + '. Yeniden denenecek.' : 'Mumlar geliyor', kod === 'kapali' || kod === 'hata');
     if (kod === 'canli') setTimeout(canliTamamla, 800);
     const e = $('canli'); e.hidden = kod === 'kapali'; e.dataset.hal = kod; e.textContent = { canli: 'canlı', baglaniyor: 'bağlanıyor', koptu: 'koptu', hata: 'bağlanamadı' }[kod] ?? '';
-    $('canliYazi').textContent = kod === 'canli' ? 'Bağlı' + (bag.broker ? ': ' + bag.broker + ' demo hesabı' : '') + (bag.izin === 'islem' ? '. Bu izin işlem de açabiliyor, burası yalnız fiyat okur.' : '. İzin yalnız izleme.') : kod === 'kapali' ? (CAN || !chart ? 'Kapalı.' + (CAN ? ' Grafik son gelen fiyatta durdu.' : '') : 'Kapalı. Sayfadaki mumlar 23 Aralık’ta bitiyor.') : metin;
-    $('canliAc').textContent = kod === 'kapali' || kod === 'hata' ? 'cTrader’a bağlan' : 'Bağlantıyı kes'; if (kod === 'hata') haber(metin);
+    $('canliYazi').textContent = kod === 'canli' ? 'Bağlı: ' + hesapAdi(bag.secili) + (bag.secili.no ? ' · ' + bag.secili.no : '') + (bag.secili.gercek ? '. Gerçek hesapta yalnız fiyat gelir, emir kapalı.' : bag.emirHesabi ? '. Al ve Sat açık, 0.01 lot.' : bag.izin === 'islem' ? '. Bu hesapta 0.01 lot açılamıyor, Al ve Sat kapalı.' : '. İzin yalnız izleme. Al ve Sat için Playground’dan işlem izni al.') : kod === 'kapali' ? (CAN || !chart ? 'Kapalı.' + (CAN ? ' Grafik son gelen fiyatta durdu.' : '') : 'Kapalı. Sayfadaki mumlar 23 Aralık’ta bitiyor.') : metin;
+    $('canliAc').textContent = kod === 'kapali' || kod === 'hata' ? 'cTrader’a bağlan' : 'Bağlantıyı kes'; if (kod === 'hata') haber(metin); emirler?.ciz();
   }
   function canliHazirla(yalniz) {
     if (window.claude?.use || !window.Canli) return;                                     // claude.ai içindeki sayfa dışarı bağlanamaz
+    if (window.EmirEkrani) emirler = EmirEkrani({ $, f2, dolar, haber, PY, YP: y => seri.coordinateToPrice(y), boyut: () => ({ W, Yuk }), bag: () => bag, gorunur: () => !!chart && T === null });
     $('canliBolum').hidden = false; const k = oku('ctrader', null), A = ['id', 'gizli', 'izin', 'yenile'];
     $('canliAc').onclick = () => { if (bag && !['kapali', 'hata'].includes(bag.durum)) { bag.kes(); const y = oku('ctrader', null); if (y) yaz('ctrader', { ...y, kapali: 1 }); return; } const y = oku('ctrader', {}) ?? {}; for (const a of A) $('c_' + a).value = y[a] ?? ''; $('ayar').close(); $('baglan').showModal(); };
-    $('baglanForm').onsubmit = e => { if (e.submitter?.value !== 'bagla') return; e.preventDefault(); const y = Object.fromEntries(A.map(a => [a, $('c_' + a).value.trim()])); if (!y.id || !y.gizli || !y.izin) { $('baglanHata').textContent = 'İlk üç kutu dolu olmalı.'; return; } $('baglanHata').textContent = ''; const es = oku('ctrader', {}); yaz('ctrader', { ...(es?.adres ? { adres: es.adres } : {}), ...y }); $('baglan').close(); canliBaslat(oku('ctrader', y)); };
-    $('unut').onclick = () => { try { localStorage.removeItem('grafik.ctrader'); } catch { } for (const a of A) $('c_' + a).value = ''; bag?.kes(); $('baglan').close(); haber('cTrader bilgileri bu cihazdan silindi'); };
+    $('baglanForm').onsubmit = e => { if (e.submitter?.value !== 'bagla') return; e.preventDefault(); const y = Object.fromEntries(A.map(a => [a, $('c_' + a).value.trim()])); if (!y.id || !y.gizli || !y.izin) { $('baglanHata').textContent = 'İlk üç kutu dolu olmalı.'; return; } $('baglanHata').textContent = ''; const es = oku('ctrader', {}); yaz('ctrader', { ...(es?.adres ? { adres: es.adres } : {}), ...(es?.hesap ? { hesap: es.hesap, gercek: es.gercek } : {}), ...y }); $('baglan').close(); canliBaslat(oku('ctrader', y)); };
+    $('unut').onclick = () => { try { localStorage.removeItem('grafik.ctrader'); } catch { } for (const a of A) $('c_' + a).value = ''; bag?.kes(); $('hesaplar').hidden = true; $('baglan').close(); haber('cTrader bilgileri bu cihazdan silindi'); };
     addEventListener('visibilitychange', () => { if (!document.hidden) bag?.uyan(); }); addEventListener('online', () => bag?.uyan());
     if (k?.id && !k.kapali) canliBaslat(k); else if (yalniz) bosEkran('Canlı altın fiyatı için cTrader’a bağlan.');
   }
@@ -569,7 +578,7 @@
     if (!chart || $('ayar').open || $('defter').open || $('baglan').open || e.altKey || e.metaKey) return; const k = e.key.toLowerCase();
     if (e.ctrlKey) { if (k === 'z') $('geriAl').click(); return; }
     const a = { k: 'kutu', q: 'qml', f: 'fl', b: 'fib', r: 'geri', t: 'trend', y: 'isin', o: 'olcu', d: 'firca', l: 'long', s: 'short' }[k];
-    if (a) aracSec(a); else if (k === 'escape') { if (arac) aracSec(null); else sec(null); } else if ((k === 'delete' || k === 'backspace') && secili) $('sil').click();
+    if (a) aracSec(a); else if (k === 'escape') { if (arac) aracSec(null); else if (!emirler?.vazgec()) sec(null); } else if ((k === 'delete' || k === 'backspace') && secili) $('sil').click();
     else if (T !== null && k === 'arrowright') { dur(); adim(1); e.preventDefault(); } else if (T !== null && k === 'arrowleft') { dur(); adim(-1); e.preventDefault(); } else if (T !== null && k === ' ') { oynat(); e.preventDefault(); }
   });
   basla().catch(e => { $('bekle').textContent = 'Grafik açılamadı: ' + e.message + '. Sayfayı yenile.'; });
