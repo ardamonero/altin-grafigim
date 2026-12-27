@@ -2,7 +2,7 @@
 <html lang="tr" data-yalniz-canli>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; connect-src wss://demo.ctraderapi.com:5036 wss://live.ctraderapi.com:5036; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; connect-src wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://demo.ctraderapi.com:5036 wss://live.ctraderapi.com:5036; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#ffffff">
@@ -24,8 +24,12 @@
 <main id="alan">
   <div id="grafik"></div>
   <div id="mum" aria-live="off"></div>
-  <div id="ipucu" hidden><span></span><button aria-label="Vazgeç">Vazgeç</button></div>
-  <div id="secim" hidden><span></span><button id="basla" hidden>Başlat</button><button id="sil">Sil</button><button id="bitti">Bitti</button></div>
+  <div id="ipucu" hidden><span></span><div id="tarihKutu" hidden><input type="date" id="tarih" aria-label="Geri sarılacak gün"><button id="tarihGit">Git</button></div><button aria-label="Vazgeç">Vazgeç</button></div>
+  <div id="secim" hidden><span></span><button id="basla" hidden>Başlat</button><button id="renkAc" aria-label="Renk ve kalınlık" title="Renk ve kalınlık"><i></i></button><button id="sil">Sil</button><button id="bitti">Bitti</button></div>
+  <div id="stil" role="group" aria-label="Çizimin biçimi" hidden>
+    <div id="palet"></div>
+    <div id="hat"><button data-kal="1.2" aria-label="İnce"><i style="height:1px"></i></button><button data-kal="2" aria-label="Orta"><i style="height:2px"></i></button><button data-kal="3.4" aria-label="Kalın"><i style="height:4px"></i></button><button id="kesik">Kesik</button><button id="duzle">Düzle</button><button id="kopya">Kopyala</button></div>
+  </div>
   <button id="sigdir" hidden>Sığdır</button>
   <button id="sona" hidden aria-label="Son muma git"><svg viewBox="0 0 24 24"><path d="m6 5 7 7-7 7M17 5v14"/></svg></button>
   <div id="haber" role="status" hidden></div>
@@ -59,6 +63,7 @@
     <button data-arac="long" title="Long (L)"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 19h18" stroke-dasharray="3 3"/><path d="M12 19V6M7 11l5-5 5 5"/></svg>Long</button>
     <button data-arac="short" title="Short (S)"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 19h18" stroke-dasharray="3 3"/><path d="M12 5v13M7 13l5 5 5-5"/></svg>Short</button>
     <button data-arac="olcu" title="Ölçü (O)"><svg viewBox="0 0 24 24"><path d="M5 4h14M5 20h14M12 20V5M8.5 8.5 12 5l3.5 3.5"/></svg>Ölçü</button>
+    <button data-arac="dkutu" title="Elle kutu (E)"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/><circle cx="6" cy="6" r="1.8"/><circle cx="18" cy="18" r="1.8"/></svg>Elle kutu</button>
     <button data-arac="trend" title="Trend çizgisi (T)"><svg viewBox="0 0 24 24"><path d="M6.5 17.5l11-11"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg>Trend</button>
     <button data-arac="isin" title="Yatay çizgi (Y)"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><path d="M7 12h14"/></svg>Yatay</button>
     <button data-arac="firca" title="Fırça (D)"><svg viewBox="0 0 24 24"><path d="M4 20c4 0 6-1 6-4 0-1.7-1.3-3-3-3-2.5 0-2 4-3 7zM9.5 13.5 19 4l1.5 1.5L11 15"/></svg>Fırça</button>
@@ -72,8 +77,8 @@
 <dialog id="ayar">
   <form method="dialog">
     <h2>Göstergeler</h2>
-    <label><span><b>Hoca Mum</b><small>Kutuna gelince dönüş mumunun adını yazar</small></span><input type="checkbox" id="a_mum"></label>
-    <label><span><b>Kutu dışında da yaz</b><small>Yalnız tepe ve diplerde</small></span><input type="checkbox" id="a_disi"></label>
+    <label><span><b>Hoca Mum</b><small>Kutuna, QML’ine ya da magic line’ına gelince dönüş mumunun adını yazar</small></span><input type="checkbox" id="a_mum"></label>
+    <label><span><b>Bunların dışında da yaz</b><small>Yalnız tepe ve diplerde</small></span><input type="checkbox" id="a_disi"></label>
     <label><span><b>FVG</b><small>Dolan kısmı gri olur, hepsi dolunca silinir</small></span><input type="checkbox" id="a_fvg"></label>
     <label><span><b>15 dk son swing</b><small>Mavi alan ve kırdığı yer. Ucu ya da başı kırılınca yenisi gelir</small></span><input type="checkbox" id="a_swing"></label>
     <label><span><b>Swing fibosu</b><small>Mavi alanın içinde 0.236, 0.382, 0.5, 0.618, 0.705, 0.786</small></span><input type="checkbox" id="a_sfib"></label>
@@ -82,8 +87,9 @@
     <div class="dilim" role="group" aria-label="Mum rengi"><button type="button" data-renk="bw">Beyaz siyah</button><button type="button" data-renk="my">Mavi sarı</button></div>
     <div id="canliBolum" hidden>
       <h2>Canlı fiyat</h2>
-      <p id="canliYazi">Kapalı. Sayfadaki mumlar 23 Aralık’ta bitiyor.</p>
+      <p id="canliYazi">Kapalı.</p>
       <div id="hesaplar" role="group" aria-label="Hesap" hidden></div>
+      <div id="mt5Bolum" hidden><button type="button" id="mt5Ac">MT5’ten al</button><button type="button" id="mt5Link">Başka cihaz için linki kopyala</button></div>
       <button type="button" id="canliAc">cTrader’a bağlan</button>
     </div>
     <h2>Çizimler</h2>
@@ -123,6 +129,7 @@
 <script src="motor.js"></script>
 <script src="swing.js"></script>
 <script src="canli.js"></script>
+<script src="kopru.js"></script>
 <script src="emir.js"></script>
 <script src="grafik.js"></script>
 </body>

@@ -23,7 +23,12 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9
 #ipucu,#secim{position:absolute;z-index:5;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;background:var(--ink);color:#fff;border-radius:12px;padding-left:14px;box-shadow:0 4px 16px #0004;width:max-content;max-width:calc(100% - 20px);font-size:14px}
 #ipucu span,#secim span{padding-block:8px;font-variant-numeric:tabular-nums}
 #ipucu button{color:#a9c7ff}
+#ipucu{flex-wrap:wrap;justify-content:space-between}#tarihKutu{order:3;flex:1 0 100%;display:flex;gap:4px;padding:0 0 8px}#tarih{flex:1;min-height:44px;font:16px/1 system-ui,sans-serif;color:#fff;background:#fff2;border:0;border-radius:8px;padding:0 10px;color-scheme:dark}#tarihGit{background:#fff2;margin-right:14px}
 #secim{background:#fff;color:var(--ink);border:1px solid var(--cizgi)}
+#renkAc{padding:0 10px;margin-left:6px}#renkAc i{display:block;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
+#stil{position:absolute;z-index:5;top:64px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid var(--cizgi);border-radius:12px;box-shadow:0 4px 16px #0004;padding:4px;width:max-content;max-width:calc(100% - 16px)}
+#palet{display:grid;grid-template-columns:repeat(8,1fr)}#palet button{padding:0;min-width:40px;display:grid;place-items:center}#palet i{width:24px;height:24px;border-radius:50%}#palet button[aria-pressed=true] i{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--sec)}
+#hat{display:flex}#hat button{flex:1 1 auto;min-width:44px;padding:0 8px;font-size:14px}#hat i{display:block;width:20px;margin:auto;background:currentColor;border-radius:2px}#hat button[aria-pressed=true]{background:var(--secZemin);color:var(--sec);font-weight:600}
 #sil{color:var(--kirmizi);font-weight:600}#bitti{color:var(--sec);font-weight:600}
 #sigdir,#sona{position:absolute;z-index:4;bottom:38px;background:#fff;border:1px solid var(--cizgi);box-shadow:0 2px 8px #0002}
 #sigdir{right:76px;font-size:14px}#sona{right:76px;width:44px;padding:0;place-items:center;display:grid}
@@ -40,9 +45,9 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9
 
 #canli{font-style:normal;font-weight:600;font-size:13px;color:var(--soluk);margin-left:4px}
 #canli::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#c3c8d0;margin-right:4px}
-#canli[data-hal=canli]{color:#0a7d32}#canli[data-hal=canli]::before{background:#0a7d32}#canli[data-hal=hata],#canli[data-hal=koptu]{color:var(--kirmizi)}#canli[data-hal=hata]::before,#canli[data-hal=koptu]::before{background:var(--kirmizi)}
+#canli[data-hal=canli]{color:#0a7d32}#canli[data-hal=canli]::before{background:#0a7d32}#canli[data-hal=hata],#canli[data-hal=koptu],#canli[data-hal=uyuyor]{color:var(--kirmizi)}#canli[data-hal=uyuyor]::before,#canli[data-hal=hata]::before,#canli[data-hal=koptu]::before{background:var(--kirmizi)}
 #bekle p{margin:0 0 14px;color:var(--ink);font-size:16px;max-width:320px}#bekle .ana{padding:0 24px}#bekle{align-content:center}
-#canliBolum{display:grid;gap:10px}#canliAc{border:1px solid var(--cizgi);font-weight:600}
+#canliBolum{display:grid;gap:10px}#canliAc,#mt5Bolum button{border:1px solid var(--cizgi);font-weight:600}#mt5Bolum{display:grid;gap:10px}#mt5Bolum[hidden]{display:none}
 .alan{display:grid;gap:4px;justify-content:stretch;min-height:0;cursor:auto}.alan input{font:inherit;font-size:16px;width:100%;min-height:46px;border:1px solid #9aa1ad;border-radius:10px;padding:0 12px;background:#fff;color:inherit;user-select:text;-webkit-user-select:text}
 #baglanHata:empty{display:none}#baglanHata{color:var(--kirmizi)}
 #hesaplar{display:grid;gap:6px}#hesaplar button{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--cizgi);text-align:left}#hesaplar b{font-weight:550}#hesaplar small{font-size:14px;color:var(--soluk);font-variant-numeric:tabular-nums}#hesaplar button[aria-pressed=true]{border-color:var(--sec);background:var(--secZemin)}
@@ -59,7 +64,7 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9
 .hat.giris button.kx{color:#333;border-color:#999;min-width:34px;cursor:pointer}.hat.giris button.st{color:#c62828;border-color:#c62828}
 .hat.stop button,.hat.hedef button{left:auto;right:8px}.hat.hedef button.ek{right:8px;width:34px;padding:0;cursor:pointer;font-size:17px}.hat.hedef button.tutulur{right:46px}
 #arac{position:relative}
-#diger{display:none;position:absolute;z-index:8;left:0;right:0;bottom:100%;grid-template-columns:repeat(4,1fr);gap:4px;background:#fff;border-top:1px solid var(--cizgi);box-shadow:0 -6px 18px #0002;padding:8px 6px}
+#diger{display:none;position:absolute;z-index:8;left:0;right:0;bottom:100%;grid-template-columns:repeat(5,1fr);gap:4px;background:#fff;border-top:1px solid var(--cizgi);box-shadow:0 -6px 18px #0002;padding:8px 6px}
 #arac.acik #diger{display:grid}
 #basla{color:#fff;background:var(--sec);font-weight:600;border-radius:8px;margin:4px 2px;min-height:36px;margin-left:12px}
 #liste{display:grid;gap:2px}#liste>div{display:flex;align-items:center;border-bottom:1px solid var(--cizgi)}
@@ -91,3 +96,4 @@ input[type=checkbox]:checked{background:var(--sec)}input[type=checkbox]:checked:
 }
 @media(max-width:380px){.dilim button{padding:0 8px}#arac button{font-size:13px;letter-spacing:-.03em}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:420px){#ust{gap:4px;padding-left:10px}#fiyat{font-size:13px;letter-spacing:-.01em}#ust .dilim button{padding:0 6px}}

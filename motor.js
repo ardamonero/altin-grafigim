@@ -149,6 +149,28 @@
     }
     return { st, bit: n, son: null, deg, yon };
   }
+  /* QML ve magic line'ın ömrü: kutununki gibi, yalnız kalınlığı yok.
+     Magic line: uç kapanışla kırılır, sonra öteki taraftan dönülür. QML: baş omuzu geçer, geri döner, aradaki uç (ara) kapanışla
+     kırılınca QML tamamdır; dönüş hep omuzun olduğu taraftan beklenir. Tamam olmadan çizgi kapanmaz. */
+  function cizgi(B, A, n, t, p0, qml) {
+    const st = new Int8Array(n); let b0 = 0, faz = 0, ilk = 0, yon = 0, deg = false, uzak = false, gecti = false, tamam = false, ara = p0;
+    { let a = 0, u = n; while (a < u) { const o = (a + u) >> 1; if (B.t[o] < t) a = o + 1; else u = o; } b0 = a; }
+    for (let j = max(1, b0); j < n; j++) {
+      const a = A[j - 1], l = B.l[j], h = B.h[j], c = B.c[j], us = h >= p0 && l <= p0, ns = h < p0 - PAY * a ? -1 : l > p0 + PAY * a ? 1 : 0;
+      if (faz < 2) { if (faz === 0 && us) faz = 1; else if (ns && (faz || j - b0 >= 5)) { faz = 2; ilk = yon = ns; } ara = ilk > 0 ? max(ara, h) : ilk < 0 ? min(ara, l) : ara; continue; }
+      if (!qml || yon === ilk) st[j] = yon;
+      const kars = yon * (p0 - c), tam = yon > 0 ? p0 - h : l - p0;      // kapanış ve bütün mum ne kadar öte tarafta
+      if (tamam ? tam > a : kars > .3 * a) {
+        if (tamam) return { st, bit: j, son: 'kirildi', deg, yon };
+        gecti = true; yon = -yon; deg = uzak = false; if (!qml) tamam = true; continue;
+      }
+      if (qml && !tamam) { if (!gecti) ara = ilk > 0 ? max(ara, h) : min(ara, l); else if (yon === ilk && ilk * (c - ara) > 0) { tamam = true; deg = false; } }
+      if (us && uzak) deg = true;
+      if (deg && tamam && -kars >= 2 * a) return { st, bit: j, son: 'kullanildi', deg, yon };
+      if ((yon > 0 ? h - p0 : p0 - l) >= 1.5 * a) uzak = true;
+    }
+    return { st, bit: n, son: null, deg: deg && (!qml || yon === ilk), yon };
+  }
   function kutuda(B, i, ilk, y, a, K, pay = PAY) {
     const s = i - ilk, p = pay * a, e = uc(B, s, i, y); let en = null;
     for (let n = 0; n < K.length; n++) {
@@ -206,6 +228,6 @@
     }
   }
   const AD = (ad, y) => ad === 'yıldız' ? (y > 0 ? 'sabah yıldızı' : 'akşam yıldızı') : ad;
-  const D = { atr, bul, ucta, durum, kutuda, onHesap, yazilar, Bosluk, AD, PAY };
+  const D = { atr, bul, ucta, durum, cizgi, kutuda, onHesap, yazilar, Bosluk, AD, PAY };
   if (typeof module !== 'undefined') module.exports = D; else kok.Motor = D;
 })(typeof self !== 'undefined' ? self : this);
