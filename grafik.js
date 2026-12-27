@@ -605,7 +605,7 @@
   function canliTik(q) {
     if (!CAN) return; CAN.t = Math.max(CAN.t, q.t + U2); const b = Math.floor((q.t + U2) / 60) * 60, c = CAN.C[1];
     canliMum(q.mum ? { ...q.mum, t: q.mum.t + U2 } : c?.t === b ? { ...c, h: Math.max(c.h, q.bid), l: Math.min(c.l, q.bid), c: q.bid } : { t: b, o: q.bid, h: q.bid, l: q.bid, c: q.bid });
-    if (!cizZ) cizZ = setTimeout(() => { cizZ = 0; if (!CAN || T !== null) return; const o = n, eskiI = I; mumlar(true); const once = hesap(); if (n > o) { olaylar(o, once, eskiI); sonucla(); cubuk(); } }, 200); if (T !== null) emirler?.ciz();
+    if (!cizZ) cizZ = setTimeout(() => { cizZ = 0; if (!CAN || T !== null) return; const o = n, eskiI = I; mumlar(true); const once = hesap(); if (n > o) { olaylar(o, once, eskiI); sonucla(); cubuk(); } }, 60); if (T !== null) emirler?.ciz();
   }
   async function canliGecmis(x, L) {
     L = L.map(m => ({ ...m, t: m.t + U2 })); const eski = CAN ? tumu(x) : null, bitisik = eski?.length && L.length && eski.at(-1).t >= L[0].t;
