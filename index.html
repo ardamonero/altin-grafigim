@@ -76,6 +76,10 @@
 
 <dialog id="ayar">
   <form method="dialog">
+    <h2>Arz talep bölgeleri</h2>
+    <p>İmbalance bırakan taze bölgeleri kendisi çizer. İstemediğine dokunup silebilirsin.</p>
+    <div class="dilim bol" role="group" aria-label="Hangi bölgeler çizilsin"><button type="button" data-bol="15">15 dk</button><button type="button" data-bol="5">5 dk</button><button type="button" data-bol="1">1 dk</button></div>
+    <button type="button" id="bolGeri" hidden></button>
     <h2>Göstergeler</h2>
     <label><span><b>Hoca Mum</b><small>Kutuna, QML’ine ya da magic line’ına gelince dönüş mumunun adını yazar</small></span><input type="checkbox" id="a_mum"></label>
     <label><span><b>Bunların dışında da yaz</b><small>Yalnız tepe ve diplerde</small></span><input type="checkbox" id="a_disi"></label>
@@ -139,6 +143,7 @@
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js" integrity="sha384-qGyrXqhWsMe1Lr86L5fJi0yolgjPNWh66KdDZpqJs28GQzwhNfqrIi26VP6NJ0EP" crossorigin="anonymous"></script>
 <script src="motor.js"></script>
 <script src="swing.js"></script>
+<script src="bolge.js"></script>
 <script src="canli.js"></script>
 <script src="kopru.js"></script>
 <script src="emir.js"></script>

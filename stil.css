@@ -83,6 +83,7 @@ input[type=checkbox]{appearance:none;flex:none;width:50px;height:30px;border-rad
 input[type=checkbox]::after{content:"";position:absolute;inset:3px auto auto 3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:translate .15s}
 input[type=checkbox]:checked{background:var(--sec)}input[type=checkbox]:checked::after{translate:20px 0}
 .dilim button{flex:1}
+.bol button{color:var(--soluk)}.bol button[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 -4px var(--r),0 1px 2px #0003}.bol [data-bol="15"]{--r:#00b3bf}.bol [data-bol="5"]{--r:#9124d6}.bol [data-bol="1"]{--r:#f5b800}
 .ana{background:var(--ink);color:#fff;font-weight:600;min-height:50px}.tehlike{color:var(--kirmizi);border:1px solid currentColor}
 @media(min-width:900px){
  body{grid-template:"ust ust" auto "arac alan" minmax(0,1fr) "arac sarma" auto/88px minmax(0,1fr)}
