@@ -141,8 +141,9 @@
   const TX = x => { const i = (x - x0) / ara, k = Math.floor(i); return Math.round(zaman(k) + (i - k) * DK[tf]); };
   const KI = t => { const a = S[tf].t, k = alt(a, t) - 1; return k < a.length - 1 ? Math.max(0, k) : a.length - 1 + Math.floor((t - a[a.length - 1]) / DK[tf]); };
   const KT = (t, b) => { const k = KI(t); return Math.round(zaman(k + b) + Math.min(DK[tf] - 1, Math.max(0, t - zaman(k)))); };      // b mum kaydır
-  const RENK = { kutu: '#14161a', dkutu: '#00838f', qml: '#1d4ed8', fl: '#d21414', fib: '#6b4bb8', isin: '#14161a', trend: '#14161a', firca: '#e8710a', olcu: '#0b57d0' };
-  const rk = d => d.rn ?? RENK[d.k];
+  const RENK = { fib: '#6b4bb8', isin: '#14161a', trend: '#14161a', firca: '#e8710a', olcu: '#0b57d0' };
+  const DILIM = { 15: '#00b3bf', 5: '#9124d6', 1: '#f5b800' }, DR = { kutu: 1, dkutu: 1, qml: 1, fl: 1 }, KOYU = { '#00b3bf': '#007680', '#f5b800': '#8a6400' };   // kutu, QML ve magic line rengi çizildiği dilimden: 15 turkuaz, 5 mor, 1 sarı
+  const rk = d => d.rn ?? (DR[d.k] ? DILIM[d.tf] : RENK[d.k]), yr = d => KOYU[rk(d)] ?? rk(d);      // yr: yazı rengi, açık renkler beyazda okunsun diye koyusu
   const YES = '#0a7d32', KIR = '#c62828';
   function pozYer(d) {
     const r = I.get(d.id), x1 = X(yer(d.t)) - ara / 2, bit = r && r.cz && r.hal !== 'iptal' ? XT(r.cz - 1) + ara : null;
@@ -154,8 +155,8 @@
     if (sw?.x) { const x = sw.x, x1 = Math.max(0, X(yer(x.t)) - ara / 2), y1 = PY(Math.max(x.bp, x.uc)), y2 = PY(Math.min(x.bp, x.uc)); if (x1 < W) { c.fillStyle = 'rgba(40,80,170,.055)'; c.fillRect(x1, y1, W - x1, y2 - y1); } }
     for (const g of bosN) {
       const x = X(g.i) - ara / 2; if (x > W) continue;
-      for (const [p, q] of g.p) { const y = PY(q), b = Math.max(1, PY(p) - y); if (y > Yuk || y + b < 0) continue; c.fillStyle = 'rgba(46,158,79,.2)'; c.fillRect(Math.max(0, x), y, W, b); }
-      c.fillStyle = 'rgba(120,124,132,.17)';                      // dolan kısım gri, dolduran mumda biter
+      for (const [p, q] of g.p) { const y = PY(q), b = Math.max(1, PY(p) - y); if (y > Yuk || y + b < 0) continue; c.fillStyle = 'rgba(220,38,38,.22)'; c.fillRect(Math.max(0, x), y, W, b); }
+      c.fillStyle = 'rgba(48,52,60,.52)';                         // dolan kısım koyu gri, dolduran mumda biter
       for (const [p, q, k] of g.d) { const s2 = X(k); if (s2 < 0) continue; const y = PY(q), b = Math.max(1, PY(p) - y), s1 = Math.max(0, x); if (y > Yuk || y + b < 0) continue; c.fillRect(s1, y, s2 - s1, b); }
     }
     for (const d of liste()) if (POZ[d.k]) {
@@ -168,7 +169,7 @@
       c.fillStyle = rk(d) + '1a'; c.fillRect(Math.min(a, b === a ? a - 17 : b), Math.min(y1, y2), g, Math.abs(y2 - y1));
     } else if (d.k === 'kutu') {
       const s = kutuYer(d); if (s.x2 < 0 || s.x1 > W) continue;
-      c.fillStyle = d.rn ? d.rn + (s.bitti ? '14' : '2e') : s.bitti ? 'rgba(110,115,125,.10)' : 'rgba(110,115,125,.24)'; c.fillRect(s.x1, s.y1, s.x2 - s.x1, s.y2 - s.y1);
+      c.fillStyle = rk(d) + (s.bitti ? '1c' : '38'); c.fillRect(s.x1, s.y1, s.x2 - s.x1, s.y2 - s.y1);
     } else if (d.k === 'dkutu') { const [x1, x2, y1, y2] = dyer(d); if (x2 < 0 || x1 > W) continue; c.fillStyle = rk(d) + '26'; c.fillRect(x1, y1, x2 - x1, y2 - y1); }
   }
   const liste = () => { const a = D.filter(goster); return aday && aday.k !== 'geri' ? [...a, aday] : a; };
@@ -218,11 +219,11 @@
       const sec = d.id === secili || d === aday;
       if (d.k === 'kutu') {
         const s = kutuYer(d); if (s.x2 < 0 || s.x1 > W) continue;
-        c.globalAlpha = s.bitti && !sec ? .55 : 1; c.strokeStyle = sec ? '#0b57d0' : rk(d); c.lineWidth = sec ? 1.6 : 1.1;
+        c.globalAlpha = s.bitti && !sec ? .55 : 1; c.strokeStyle = sec ? '#0b57d0' : rk(d); c.lineWidth = sec ? 1.6 : 1.3;
         c.setLineDash([2, 3]); c.strokeRect(s.x1, s.y1, s.x2 - s.x1 + (s.bitti ? 0 : 4), s.y2 - s.y1);
         c.setLineDash([7, 5]); c.beginPath(); c.moveTo(s.x1, (s.y1 + s.y2) / 2); c.lineTo(s.x2, (s.y1 + s.y2) / 2); c.stroke(); c.setLineDash([]);
         const hal = !s.k ? '' : s.k.son === 'kullanildi' ? ' · kullanıldı' : s.k.son === 'kirildi' ? ' · kırıldı' : s.k.deg ? ' · fiyat geldi' : s.k.yon ? ' · taze' : '';
-        c.textAlign = 'left'; yazi(c, d.tf + ' dk' + hal, Math.max(s.x1, 0) + 6, s.y1 - 9 < 12 ? s.y2 + 10 : s.y1 - 9, sec ? '#0b57d0' : d.rn ?? '#3a3f48', '600 13px ' + FT); c.globalAlpha = 1;
+        c.textAlign = 'left'; yazi(c, d.tf + ' dk' + hal, Math.max(s.x1, 0) + 6, s.y1 - 9 < 12 ? s.y2 + 10 : s.y1 - 9, sec ? '#0b57d0' : yr(d), '600 13px ' + FT); c.globalAlpha = 1;
       } else if (d.k === 'dkutu') {
         const [x1, x2, y1, y2] = dyer(d); if (x2 < 0 || x1 > W) continue;
         c.strokeStyle = rk(d); c.lineWidth = sec ? 2.2 : 1.4; c.strokeRect(x1, y1, x2 - x1, y2 - y1);
@@ -250,7 +251,7 @@
       } else {
         const x = X(yer(d.t)), y = PY(d.a); if (x > W) continue;
         c.strokeStyle = rk(d); c.lineWidth = (d.kal ?? (d.k === 'isin' ? 1.5 : 2)) + (sec ? .8 : 0); c.setLineDash(d.kes ?? d.k === 'fl' ? [8, 5] : []); c.beginPath(); c.moveTo(x, y); c.lineTo(W, y); c.stroke(); c.setLineDash([]);
-        c.textAlign = 'right'; if (d.k !== 'isin') yazi(c, d.tf + ' dk ' + (d.k === 'fl' ? 'magic line' : 'QML'), W - 8, y - 10, rk(d), '600 13px ' + FT);
+        c.textAlign = 'right'; if (d.k !== 'isin') yazi(c, d.tf + ' dk ' + (d.k === 'fl' ? 'magic line' : 'QML'), W - 8, y - 10, yr(d), '600 13px ' + FT);
       }
       if (d.id === secili) for (const t of tutamaklar(d)) { c.beginPath(); c.arc(t.x, t.y, 7, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2.4; c.strokeStyle = '#0b57d0'; c.stroke(); }
     }
@@ -359,7 +360,7 @@
     b.hidden = !ne; b.textContent = ne;
   }
   /* ---------- biçim: renk, kalınlık, kesik çizgi. Son seçilen, o aracın sonraki çizimlerinde de kalır ---------- */
-  const PAL = [['#14161a', 'Siyah'], ['#7a808c', 'Gri'], ['#1d4ed8', 'Mavi'], ['#00838f', 'Turkuaz'], ['#0a7d32', 'Yeşil'], ['#e8710a', 'Turuncu'], ['#d21414', 'Kırmızı'], ['#6b4bb8', 'Mor']];
+  const PAL = [['#14161a', 'Siyah'], ['#7a808c', 'Gri'], ['#1d4ed8', 'Mavi'], ['#00b3bf', 'Turkuaz'], ['#0a7d32', 'Yeşil'], ['#e8710a', 'Turuncu'], ['#d21414', 'Kırmızı'], ['#9124d6', 'Mor'], ['#f5b800', 'Sarı']];
   const HAT = { trend: 1.8, isin: 1.5, qml: 2, fl: 2, firca: 2.6 }, TASI = { trend: 1, olcu: 1, dkutu: 1, firca: 1, isin: 2, qml: 2, fl: 2 };      // TASI 2: yalnız yukarı aşağı
   function bicim(d) {
     $('renkAc').hidden = !!POZ[d.k]; if (POZ[d.k]) return void ($('stil').hidden = true); $('renkAc').firstElementChild.style.background = rk(d);
@@ -370,7 +371,7 @@
   }
   function tarz(y) {
     const d = D.find(d => d.id === secili); if (!d) return;
-    ayar.tarz = { ...ayar.tarz, [d.k]: { ...ayar.tarz?.[d.k], ...y } }; yaz('ayar', ayar); kaydet(D.map(q => q === d ? { ...d, ...y } : q));
+    if (!y.rn || !DR[d.k]) { ayar.tarz = { ...ayar.tarz, [d.k]: { ...ayar.tarz?.[d.k], ...y } }; yaz('ayar', ayar); } kaydet(D.map(q => q === d ? { ...d, ...y } : q));
   }
   const kimlik = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   function kopyala(d) {
@@ -424,7 +425,7 @@
     const xr = X(Math.round((x1 + Math.sign(dx) * (Math.abs(dx) + Math.abs(dy)) / 2 - x0) / ara)); return [xr, y1 + Math.sign(dy) * Math.abs(xr - x1), 'capraz'];
   }
   function onizle(x, y, basla) {
-    ciz2(x, y, basla); if (aday && arac !== 'geri' && ayar.tarz?.[arac]) { Object.assign(aday, ayar.tarz[arac]); yenile(); }
+    ciz2(x, y, basla); if (aday && arac !== 'geri' && ayar.tarz?.[arac]) { Object.assign(aday, ayar.tarz[arac]); if (DR[arac]) delete aday.rn; yenile(); }
   }
   function ciz2(x, y, basla) {
     olc(); const ham = Math.round((x - x0) / ara), i = Math.max(0, Math.min(adet() - 1, ham)), m = mumu(i), yz = t => { $('ipucu').firstElementChild.textContent = t; };
