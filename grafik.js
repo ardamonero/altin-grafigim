@@ -73,7 +73,11 @@
     else { const a = []; for (let i = 0; i < adet(); i++) a.push(lc(mumu(i))); seri.setData(a); }
     gorunen = adet();
     const m = mumu(adet() - 1);
-    $('fiyat').textContent = f2(m.c) + ' · ' + tam(T ?? simdi());
+    fiyatYaz(m.c);
+  }
+  function fiyatYaz(c) {                                                                 // üstte fiyat, saat ve canlıyken spread (alış - satış)
+    const [f, z, s] = $('fiyat').children, fark = T === null && bag?.durum === 'canli' && bag.piyasa !== false && bag.ask > 0 && bag.bid > 0 ? bag.ask - bag.bid : null;
+    f.textContent = f2(c); z.textContent = ' · ' + tam(T ?? simdi()); s.textContent = fark === null || fark < 0 ? '' : ' · spread ' + fark.toFixed(2); $('fiyat').classList.toggle('var', !!s.textContent);
   }
   /* ---------- parasız işlem: 0.01 lot = 1 ons, fiyat 1 dolar oynarsa 1 dolar ---------- */
   function islem(d) {
@@ -642,7 +646,7 @@
     if (kod === 'canli') setTimeout(canliTamamla, 800);
     const e = $('canli'); e.hidden = kod === 'kapali'; e.dataset.hal = durgun ? 'durgun' : kod; e.textContent = durgun ? 'piyasa kapalı' : { canli: 'canlı', baglaniyor: 'bağlanıyor', koptu: 'koptu', uyuyor: 'MT5 kapalı', hata: 'bağlanamadı' }[kod] ?? '';
     $('canliYazi').textContent = kod === 'canli' ? m ? 'MT5’ten geliyor: ' + [bag.secili.broker, bag.secili.sembol].filter(Boolean).join(' · ') + (durgun ? '. Piyasa şu an kapalı.' : '.') + ' Yalnız fiyat gelir, buradan işlem açılmaz.' : 'Bağlı: ' + hesapAdi(bag.secili) + (bag.secili.no ? ' · ' + bag.secili.no : '') + (bag.secili.gercek ? '. Gerçek hesapta yalnız fiyat gelir, emir kapalı.' : bag.emirHesabi ? '. Al ve Sat açık, 0.01 lot.' : bag.izin === 'islem' ? '. Bu hesapta 0.01 lot açılamıyor, Al ve Sat kapalı.' : '. İzin yalnız izleme. Al ve Sat için Playground’dan işlem izni al.') : kod === 'kapali' ? 'Kapalı.' + (CAN ? ' Grafik son gelen fiyatta durdu.' : '') : metin;
-    $('mt5Ac').textContent = m && !kapali ? 'Bağlantıyı kes' : 'MT5’ten al'; $('canliAc').textContent = m || kapali ? 'cTrader’a bağlan' : 'Bağlantıyı kes'; if (kod === 'hata') haber(metin); emirler?.ciz();
+    $('mt5Ac').textContent = m && !kapali ? 'Bağlantıyı kes' : 'MT5’ten al'; $('canliAc').textContent = m || kapali ? 'cTrader’a bağlan' : 'Bağlantıyı kes'; if (kod === 'hata') haber(metin); emirler?.ciz(); if (chart && adet()) fiyatYaz(mumu(adet() - 1).c);
   }
   const BOS = () => oku('mt5', null)?.anahtar ? 'Canlı altın fiyatı kapalı.' : 'Canlı altın fiyatı için MT5 linkini aç ya da cTrader’a bağlan.';
   function mt5Hazirla() {                                                                // linkteki anahtar bu cihaza alınır, adres çubuğundan silinir

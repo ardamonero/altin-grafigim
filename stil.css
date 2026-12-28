@@ -11,7 +11,7 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9
 
 #ust{grid-area:ust;display:flex;align-items:center;gap:8px;padding:4px 6px 4px 12px;border-bottom:1px solid var(--cizgi)}
 .ad{flex:1;display:flex;flex-direction:column;line-height:1.15}
-#fiyat{font-variant-numeric:tabular-nums;color:var(--soluk);font-size:14px;white-space:nowrap}
+#fiyat{font-variant-numeric:tabular-nums;color:var(--soluk);font-size:14px;white-space:pre}#fiyat .spread{color:var(--ink);font-weight:600}
 .dilim{display:flex;background:#eef0f3;border-radius:10px;padding:3px;gap:2px}
 .dilim button{min-height:38px;padding:0 11px;border-radius:8px;white-space:nowrap}
 .dilim button[aria-pressed=true]{background:#fff;font-weight:650;box-shadow:0 1px 2px #0003}
@@ -96,4 +96,5 @@ input[type=checkbox]:checked{background:var(--sec)}input[type=checkbox]:checked:
 }
 @media(max-width:380px){.dilim button{padding:0 8px}#arac button{font-size:13px;letter-spacing:-.03em}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:560px){#fiyat.var .zaman{display:none}}
 @media(max-width:420px){#ust{gap:4px;padding-left:10px}#fiyat{font-size:13px;letter-spacing:-.01em}#ust .dilim button{padding:0 6px}}
