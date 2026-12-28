@@ -1,9 +1,9 @@
 /* Al / Sat çubuğu ve grafikteki işlem çizgileri (TradingView gibi: çizginin etiketinden tutup sürükle).
-   Emri canli.js gönderir; oradaki kapı yalnız demo hesaba, 0.01 lota ve stoplu emre izin verir. */
+   cTrader emrini canli.js (yalnız demo), MT5 emrini kopru.js gönderir (demo ve gerçek, emir şifresiyle). İkisinde de 0.01 lot ve stop şart. */
 globalThis.EmirEkrani = o => {
   const { $, f2, dolar, haber } = o, kat = $('hatlar'), cub = $('emirCubuk'), ILK = 5, AD = y => y > 0 ? 'Alış' : 'Satış';
-  const yuv = p => Math.round(p * 100) / 100, hat = new Map(); let tas = null, sur = null, gid = false, emin = 0, tekEmin = null, toplu = null, aktif = null, bilinen = new Set();
-  const bag = () => o.bag(), acik = () => !!bag()?.emirHesabi && ['canli', 'koptu', 'baglaniyor'].includes(bag().durum), canli = () => !!bag()?.emirVar;
+  const yuv = p => Math.round(p * 100) / 100, hat = new Map(); let tas = null, sur = null, gid = false, emin = 0, tekEmin = null, toplu = null, topluAn = 0, aktif = null, bilinen = new Set();
+  const bag = () => o.bag(), acik = () => !!bag()?.emirHesabi && ['canli', 'koptu', 'baglaniyor', 'uyuyor'].includes(bag().durum), canli = () => !!bag()?.emirVar;
   const poz = () => bag()?.poz ?? [], ons = n => (n?.hacim ?? bag().hacim) / 100, giriste = y => y > 0 ? bag().ask : bag().bid, cikista = y => (y > 0 ? bag().bid : bag().ask) ?? bag().bid;
   function taslak() { const g = tas.limit ? tas.giris : giriste(tas.yon) ?? 0; return { ...tas, tip: 'taslak', id: 'taslak', giris: g, stop: tas.stop ?? yuv(g - tas.yon * ILK), hedef: tas.hedef ?? null }; }
   function tasinmis(n) {                                                                  // sürüklenen ya da cevabı beklenen çizgi yeni yerinde görünsün; giriş taşınınca ötekiler de gelir
@@ -38,10 +38,10 @@ globalThis.EmirEkrani = o => {
     };
     b.addEventListener('pointerup', bitti(false)); b.addEventListener('pointercancel', bitti(true));
   }
-  async function yolla(n, ne, p) {                                                        // taslakta yalnız ekranda, açık işlemde cTrader'da değişir
+  async function yolla(n, ne, p) {                                                        // taslakta yalnız ekranda, açık işlemde brokerda değişir
     if (!n || gid) return; if (n.tip === 'taslak') { if (tas) { tas[ne] = p; if (ne === 'giris') { const f = p - n.giris; tas.stop = yuv(n.stop + f); if (n.hedef) tas.hedef = yuv(n.hedef + f); } } return ciz(); }
     const y = { giris: n.giris, stop: n.stop, hedef: n.hedef, [ne]: p }; if (ne === 'giris') { const f = p - n.giris; if (n.stop) y.stop = yuv(n.stop + f); if (n.hedef) y.hedef = yuv(n.hedef + f); }
-    if (!y.stop) y.stop = yuv((n.tip === 'poz' ? cikista(n.yon) : y.giris) - n.yon * ILK);
+    if (!y.stop && !bag().stopsuzKalir) y.stop = yuv((n.tip === 'poz' ? cikista(n.yon) : y.giris) - n.yon * ILK);
     gid = { id: n.id, ne, p }; ciz(); try { await bag().duzelt(n, y); await bag().islemOku(); haber(ne === 'hedef' ? p ? 'Hedef ' + f2(p) : 'Hedef kaldırıldı' : ne === 'stop' ? 'Stop ' + f2(p) : 'Emir ' + f2(p) + ' fiyatına taşındı'); } catch (e) { haber(e.message); } finally { gid = false; ciz(); }
   }
 
@@ -67,6 +67,7 @@ globalThis.EmirEkrani = o => {
   }
   function cubuk() {
     const P = poz(), var1 = acik() && (P.length || (o.gorunur() && bag().bid)); cub.hidden = !var1; if (!var1) { tas = null; return; }
+    const eT = $('eTur'); eT.textContent = bag().emirKisa ?? (bag().gercekHesap ? 'gerçek' : 'demo'); eT.classList.toggle('gercek', !!bag().gercekHesap || !!bag().emirKisa);
     $('eBos').hidden = !!tas || !o.gorunur(); $('eTas').hidden = !tas; $('eAcik').hidden = !P.length || !!tas; const kapali = !canli() || !!gid || bag().poz === null;
     if (P.length) {
       const n = P[0], A = P.filter(n => n.tip === 'poz'), b = P.length - A.length, tek = P.length === 1; $('eKapat').disabled = kapali; $('eKapat').textContent = Date.now() < emin ? 'Emin misin?' : !tek ? A.length ? 'Hepsini kapat' : 'Hepsini iptal et' : n.tip === 'poz' ? 'Kapat' : 'İptal et';
@@ -74,7 +75,7 @@ globalThis.EmirEkrani = o => {
       $('eHal').firstElementChild.textContent = bir; $('eHal').lastElementChild.textContent = iki;
     }
     if (tas) {
-      const n = taslak(); $('ePiyasa').setAttribute('aria-pressed', !tas.limit); $('eLimit').setAttribute('aria-pressed', !!tas.limit); $('eBilgi').textContent = 'Demo · 0.01 lot · stop ' + dolar(-Math.abs(n.giris - n.stop) * ons());
+      const n = taslak(); $('ePiyasa').setAttribute('aria-pressed', !tas.limit); $('eLimit').setAttribute('aria-pressed', !!tas.limit); $('eBilgi').textContent = (bag().gercekHesap ? 'Gerçek' : 'Demo') + ' · 0.01 lot · stop ' + dolar(-Math.abs(n.giris - n.stop) * ons());
       const g = $('eGonder'); g.className = n.yon > 0 ? 'al' : 'sat'; g.disabled = kapali; g.textContent = gid ? 'Gönderiliyor' : tas.limit ? f2(n.giris) + ' olunca ' + (n.yon > 0 ? 'al' : 'sat') : (n.yon > 0 ? 'Al ' : 'Sat ') + f2(n.giris);
     } else { $('eSat').lastElementChild.textContent = f2(bag().bid ?? 0); $('eAl').lastElementChild.textContent = f2(bag().ask ?? bag().bid ?? 0); $('eSat').disabled = $('eAl').disabled = kapali; }
   }
@@ -88,7 +89,7 @@ globalThis.EmirEkrani = o => {
     const r = await bag().kapaHepsi(), kalan = r.filter(q => q.hata); t.bek -= kalan.filter(q => q.n.tip === 'poz').length; t.kalan = kalan; gid = false; ciz(); topluBak(t); setTimeout(() => topluBak(t, true), 6000);
   }
   function topluBak(t, son) {                                                             // kapanış haberleri gelince tek toplam yaz
-    if (toplu !== t || !t.kalan || (t.n < t.bek && !son)) return; toplu = null; const k = t.kalan.length;
+    if (toplu !== t || !t.kalan || (t.n < t.bek && !son)) return; toplu = null; topluAn = Date.now(); const k = t.kalan.length;
     haber((t.n ? t.n + ' işlem kapandı: ' + dolar(t.kar) : t.bek || k ? '' : 'Emirler iptal edildi') + (k ? (t.n ? '. ' : '') + k + ' tanesi kapanmadı: ' + t.kalan[0].hata.message : t.n < t.bek ? (t.n ? '. ' : '') + (t.bek - t.n) + ' kapanış henüz onaylanmadı, çizgisine bak' : ''));
   }
   const basla = yon => () => { if (!canli()) return; tas = { yon, limit: false }; ciz(); };
@@ -103,6 +104,7 @@ globalThis.EmirEkrani = o => {
     ciz, vazgec() { if (!tas) return false; tas = null; ciz(); return true; },
     olay(e) {
       if (toplu) { if (e.kar !== null) { toplu.n++; toplu.kar += e.kar; topluBak(toplu); } if (e.kar !== null || e.tur === 5) return; }
+      if (e.tur === 5 && Date.now() - topluAn < 3000) return;                                // toplu kapatmanın iptal haberi toplamı örtmesin
       if (e.kar !== null) haber('İşlem kapandı: ' + dolar(e.kar)); else if (e.tur === 3) haber(AD(e.yon) + ' açıldı: ' + f2(e.fiyat)); else if (e.tur === 7) haber('Emir kabul edilmedi'); else if (e.tur === 5 && e.bekleyen) haber('Emir iptal edildi');
     }
   };

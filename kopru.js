@@ -1,4 +1,4 @@
-/* MT5 bağlantısı: bilgisayardaki Altın Köprü'nün şifreli gönderdiği fiyatı okur. Yalnız fiyat, mum ve sayfadaki çizimler; emir yolu yok. Saatler UTC saniye.
+/* MT5 bağlantısı: bilgisayardaki Altın Köprü'nün şifreli gönderdiği fiyatı okur. Fiyat, mum, çizimler; emir şifresi girildiyse Al ve Sat (0.01 lot, stoplu, yalnız düğmeye basınca). Saatler UTC saniye.
    Yol: MT5 -> aktarıcı (HiveMQ ve EMQX, hangisi ulaşırsa) -> bu sayfa. Aktarıcı yalnız karışık bayt görür; anahtar linkte # işaretinden sonra durur, siteye ve aktarıcıya gitmez. */
 globalThis.Kopru = (() => {
   const SUNUCU = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], GUN = 86400, SUS = 13000;
@@ -41,20 +41,33 @@ globalThis.Kopru = (() => {
   async function sis(b) { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); }
 
   /* çizim kaydı { id, z: son değişme (ms), v: çizim, silinmişse null } */
+  const emirAnahtari = k => sub().importKey('raw', Uint8Array.from(k.match(/../g), h => parseInt(h, 16)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const kayYaz = r => { const i = kod.encode(r.id), v = r.v ? kod.encode(JSON.stringify(r.v)) : new Uint8Array(0), z = new Uint8Array(8); bak(z).setBigInt64(0, BigInt(Math.round(r.z))); return birlestir(new Uint8Array([i.length]), i, z, dort(v.length), v); };
   function kayOku(a) {
     const L = [], d = bak(a); let i = 0; while (i < a.length) { const n = a[i++], id = coz.decode(a.slice(i, i + n)); i += n; const z = Number(d.getBigInt64(i)); i += 8; const m = d.getUint32(i); i += 4; let v = null; if (m) try { v = JSON.parse(coz.decode(a.slice(i, i + m))); } catch { v = undefined; } i += m; if (v !== undefined) L.push({ id, z, v }); } return L;
   }
 
-  /* on: hal(kod, metin), gecmis(x, mumlar), tik({ t, bid, mum }), kaynak({ id, broker, sembol }), cizim(kayıtlar) */
+  /* ---- emir ---- MT5 her emri numarasıyla bir kez uygular: aynı numara iki yoldan ya da yeniden gelirse yalnız sonucunu söyler */
+  class Hata extends Error { constructor(kod, m) { super(m); this.kod = kod; } }
+  const HAL = { 1: 'MT5 sunucusuna bağlı değil', 2: 'MT5’te Algoritmik Ticaret (Algo Trading) düğmesi kapalı', 3: 'MT5’te AltinKopru hizmetinin işlem izni kapalı', 4: 'bu hesapta işlem kapalı', 5: 'broker bu hesapta programla işlemi kapatmış', 6: 'bu hesap türü desteklenmiyor', 7: 'altında işlem şu an kapalı', 8: 'bu hesapta 0.01 lot açılamıyor' };
+  const KISA = { 1: 'MT5 bağlı değil', 2: 'Algo kapalı', 3: 'İzin yok' };
+  const RED = {
+    KAPALI: 'MT5’te emir şifresi yazılı değil.', KILIT: 'Şifre çok kez yanlış girildi. 5 dakika sonra dene.', SIFRE: 'Emir şifresi MT5’tekiyle aynı değil.', OTURUM: 'MT5 yeniden başladı ya da hesap değişti, emir gitmedi. Hesaba bak, yeniden bas.', GEC: 'Emir MT5’e geç ulaştı, uygulanmadı. Yeniden basabilirsin.',
+    COK: 'Aynı anda en çok 20 işlem açılabilir.', KAYDI: 'Fiyat 1 dolardan fazla kaydı, işlem açılmadı.', STOPSUZ: 'Stopsuz emir gitmez.', STOP_YON: 'Stop yanlış tarafta kaldı, işlem açılmadı.', HEDEF_YON: 'Hedef yanlış tarafta kaldı, işlem açılmadı.', FIYAT_YOK: 'Şu an fiyat yok.', YOK: 'Bu işlem ya da emir artık yok.',
+    STOP_KONMADI: 'DİKKAT: İşlem açıldı ama stop konamadı. Hemen stop koy ya da kapat.', BELIRSIZ: 'Broker cevap vermedi. Emir gitmiş olabilir, çizgisi çıkıyor mu bak, hemen yeniden basma.',
+    R10004: 'Fiyat değişti, yeniden dene.', R10006: 'Broker emri reddetti.', R10014: 'İşlem büyüklüğü kabul edilmedi.', R10015: 'Bu fiyat kabul edilmedi.', R10016: 'Stop ya da hedef kabul edilmedi. Fiyattan biraz uzağa koy.', R10017: 'Bu hesapta işlem kapalı.', R10018: 'Piyasa kapalı.', R10019: 'Bakiye bu işleme yetmiyor.', R10020: 'Fiyat değişti, yeniden dene.', R10021: 'Şu an fiyat yok.', R10024: 'Çok sık istek gitti, birazdan dene.', R10026: 'Broker bu hesapta programla işlemi kapatmış.', R10027: 'MT5’te Algo Trading düğmesi kapalı.', R10029: 'Fiyat çizgiye çok yakın, şu an değiştirilemiyor.', R10036: 'Bu işlem zaten kapanmış.', R4752: 'MT5’te Algo Trading düğmesi kapalı.'
+  };
+
+  /* on: hal(kod, metin), gecmis(x, mumlar), tik({ t, bid, mum }), kaynak({ id, broker, sembol }), cizim(kayıtlar), islemler(liste), olay({ tur, yon, fiyat, kar }) */
   return class Kopru {
     static anahtarMi = anahtarMi;
-    constructor(k, on) { Object.assign(this, { k, on, hatlar: [], bek: new Map(), is: Promise.resolve(), sonGelen: 0, sonZaman: 0, fark: 0, sonMsc: 0, sonM: 0, bid: null, ask: null, kapat: false, piyasa: true, secili: null, istek: Promise.resolve() }); }
+    constructor(k, on) { Object.assign(this, { k, on, hatlar: [], bek: new Map(), is: Promise.resolve(), sonGelen: 0, sonZaman: 0, fark: 0, sonMsc: 0, sonM: 0, bid: null, ask: null, kapat: false, piyasa: true, secili: null, istek: Promise.resolve(), poz: null, hacim: 0, emirHal: null, emirSorun: null, gercekHesap: false, emirZaman: 0, olaySon: null, kom: new Map(), stopsuzKalir: true }); }
     simdi() { return (Date.now() + this.fark) / 1000; }                                    // MT5 bilgisayarının saati
     async baslat() {
       this.hal('baglaniyor', 'Bağlanıyor'); if (!anahtarMi(this.k.anahtar)) return this.hal('hata', 'MT5 linki eksik. Linki baştan aç.');
       const a = Uint8Array.from(this.k.anahtar.match(/../g), h => parseInt(h, 16)), oz = async t => new Uint8Array(await sub().digest('SHA-256', birlestir(kod.encode(t), a)));
       this.aes = await sub().importKey('raw', await oz('sifre'), 'AES-CTR', false, ['encrypt', 'decrypt']); this.hmac = await sub().importKey('raw', await oz('imza'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+      if (/^[0-9a-f]{64}$/.test(this.k.emir ?? '')) this.eh = await emirAnahtari(this.k.emir);
       const konu = [...(await oz('konu')).slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join(''); if (this.kapat) return;
       const on = { acildi: h => this.selam(h), kapandi: () => { if (!this.hatlar.some(h => h.acik) && this.durum === 'canli') this.sustu(); }, geldi: (h, c) => { this.is = this.is.then(() => this.gelen(h, c)).catch(() => { }); } };
       this.bas = Date.now(); this.hatlar = (this.k.sunucu ?? SUNUCU).map(u => new Hat(u, konu, on)); let tur = 0;
@@ -62,6 +75,7 @@ globalThis.Kopru = (() => {
         const s = Date.now() - this.sonGelen; tur++; if (tur % 8 === 0) for (const h of this.hatlar) h.nabiz();
         if (this.durum !== 'canli') for (const h of this.hatlar) if (h.acik && Date.now() - h.duydu > Math.min(60000, 10000 * 2 ** h.sagir)) { h.sagir++; h.tazele(); }      // cevap gelmiyor: abonelik bozuk olabilir, yolu yenile
         const iyi = this.durum === 'canli' && s < 6000 && this.hat?.acik; if (!iyi || tur % 7 === 0) for (const h of iyi ? [this.hat] : this.hatlar) this.selam(h);      // canlıyken tek yol yeter, susarsa ikisine de seslen
+        if (this.eh && this.oturum && tur % 6 === 0) this.komut('L').catch(() => { });         // liste taze kalsın, MT5 değişiklikleri haber versin
         if (this.durum === 'canli' && s > SUS) this.sustu(); else if (this.durum === 'baglaniyor' && !this.kuruyor && Date.now() - this.bas > 20000) this.sustu();
       }, 3000);
     }
@@ -75,11 +89,12 @@ globalThis.Kopru = (() => {
       if (this.kapat || c.length < 37 || c[0] !== 80) return; const g = c.slice(0, -16), im = new Uint8Array(await sub().sign('HMAC', this.hmac, g)).slice(0, 16); let f = 0; for (let i = 0; i < 16; i++) f |= im[i] ^ c[c.length - 16 + i]; if (f) return; h.duydu = Date.now(); h.sagir = 0;     // imzası tutmayan mesaj yok sayılır
       const a = new Uint8Array(await sub().decrypt({ name: 'AES-CTR', counter: birlestir(g.slice(0, 12), dort(0)), length: 32 }, this.aes, g.slice(12))), d = bak(a), zaman = Number(d.getBigInt64(1));
       if (a[0] === 83) {                                                                    // selama cevap: MT5 açık
-        if (d.getUint32(9) !== this.selamNo) return; this.selamNo = null; this.fark = zaman - Date.now(); this.sonZaman = Math.max(this.sonZaman, zaman - 60000); this.sonGelen = Date.now(); this.hat = h;
-        this.surum = a[14]; const [sembol, broker] = coz.decode(a.slice(15)).split('\n'), id = broker + '/' + sembol; if (this.secili?.id !== id) { this.secili = { id, sembol, broker }; this.on.kaynak?.(this.secili); if (this.durum === 'canli') this.durum = 'baglaniyor'; }
+        if (d.getUint32(9) !== this.selamNo) return; this.selamNo = null; this.fark = zaman - Date.now(); this.sonZaman = Math.max(this.sonZaman, zaman - 60000); if (this.emirZaman > zaman + 5000) this.emirZaman = 0; this.sonGelen = Date.now(); this.hat = h;
+        this.surum = a[14]; const [sembol, broker, otu] = coz.decode(a.slice(15)).split('\n'); if (otu !== this.oturum) { this.oturum = otu; this.emirSifirla(); if (this.eh && otu) this.islemOku(); } const id = broker + '/' + sembol; if (this.secili?.id !== id) { this.secili = { id, sembol, broker }; this.on.kaynak?.(this.secili); if (this.durum === 'canli') this.durum = 'baglaniyor'; }
         if (this.durum !== 'canli' && !this.kuruyor) this.kur(); return;
       }
       if (!this.sonZaman) return;                                                           // selamlaşmadan gelen kayıt eski olabilir
+      if (a[0] === 84) return this.emirGeldi(JSON.parse(coz.decode(a.slice(9))), zaman);
       if (a[0] === 67) {                                                                    // çizimler: kim 0 ise bir cihaz değiştirmiş, değilse istenen liste
         const kim = d.getUint32(9), once = d.getUint32(15), say = d.getUint32(19); this.sonGelen = Date.now(); if (!kim) { if (once === this.cizimNo) this.cizimNo = say; if (a.length > 23) this.on.cizim?.(kayOku(await sis(a.slice(23)))); return; }
         const b = this.bek.get(kim); if (!b) return; b.say = say; b.L[a[13]] = a.slice(23); if (Object.keys(b.L).length === a[14]) b.ok(birlestir(...Array.from({ length: a[14] }, (_, i) => b.L[i]))); else b.uzat(); return;
@@ -100,7 +115,7 @@ globalThis.Kopru = (() => {
       this.kuruyor = true;
       try {
         const [b5, b1] = await Promise.all([this.iste(5, 0, 1500), this.iste(1, 0, 3000)]); if (this.kapat) return; if (!b1.length || !b5.length) throw Error('mum yok');
-        this.sonM = b1.at(-1).t; this.on.gecmis(5, b5); this.on.gecmis(1, b1); this.sonGelen = Date.now(); if (this.durum !== 'canli') { this.piyasa = this.simdi() - this.sonMsc / 1000 < 180; this.hal('canli', 'Canlı'); }
+        this.sonM = b1.at(-1).t; this.on.gecmis(5, b5); this.on.gecmis(1, b1); this.sonGelen = Date.now(); if (this.durum !== 'canli') { this.piyasa = this.simdi() - this.sonMsc / 1000 < 180; this.hal('canli', 'Canlı'); this.islemOku(); }
       } catch { if (!this.kapat && this.durum !== 'canli') this.sustu(this.bagli === false ? 'MT5 açık ama sunucusuna bağlı değil' : null); } finally { this.kuruyor = false; }
     }
     /* Parça parça gelen cevap. Aktarıcı ara sıra mesaj kaybeder: 2,5 sn ses çıkmazsa aynı numarayla yeniden istenir, eksik parça tamamlanır */
@@ -121,8 +136,48 @@ globalThis.Kopru = (() => {
     }
     async mumlar(x, bas, son) { const u = son ?? this.simdi() + 60; return (await this.iste(x, son ? Math.floor(son) + 1 : 0, Math.min(20000, Math.ceil((u - bas) / (60 * x)) + 3))).filter(m => m.t >= bas && m.t <= u); }
     async eski(x, once, gun) { return (await this.iste(x, once, Math.min(20000, Math.ceil(gun * 1440 / x)))).filter(m => m.t < once && m.t >= once - gun * GUN); }
+    /* ---- emir ---- */
+    static async emirSifresi(anahtar, sifre) {                                             // şifre saklanmaz, ondan çıkan imza anahtarı saklanır
+      const tuz = await sub().digest('SHA-256', birlestir(kod.encode('emir'), Uint8Array.from(anahtar.match(/../g), h => parseInt(h, 16)))), p = await sub().importKey('raw', kod.encode(sifre), 'PBKDF2', false, ['deriveBits']);
+      return [...new Uint8Array(await sub().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: tuz, iterations: 20000 }, p, 256))].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    async emirAc(k) { this.k.emir = k; this.eh = k ? await emirAnahtari(k) : null; this.emirSifirla(); if (k && this.oturum) await this.islemOku(); }
+    emirSifirla() { this.poz = null; this.hacim = 0; this.emirHal = null; this.emirSorun = null; this.olaySon = null; this.on.islemler?.(null); }
+    get emirHesabi() { return !!this.eh && !!this.oturum && !this.emirSorun && this.poz !== null && this.hacim > 0; }
+    get emirVar() { return this.emirHesabi && this.durum === 'canli' && this.emirHal === 0; }
+    get emirKisa() { return this.emirHal ? KISA[this.emirHal] ?? 'kapalı' : null; }
+    get emirYazi() {                                                                       // Ayarlar'daki açıklama
+      if (this.oturum === undefined) return 'Al ve Sat için bilgisayardaki köprünün yeni sürümü gerekir.'; if (!this.oturum) return 'Al ve Sat için MT5’te köprünün ayarına emir şifresi yaz.'; if (!this.eh) return 'Al ve Sat bu cihazda kapalı.'; if (this.emirSorun) return this.emirSorun;
+      return this.poz === null ? 'Al ve Sat açılıyor.' : this.emirHal ? 'Al ve Sat kapalı: ' + (HAL[this.emirHal] ?? 'MT5 izin vermiyor') + '.' : 'Al ve Sat açık: ' + (this.gercekHesap ? 'GERÇEK hesap' : 'demo hesap') + ', 0.01 lot.';
+    }
+    emirGeldi(j, zaman) {
+      const b = j.n ? this.kom.get(j.n) : null; if (['KAPALI', 'KILIT', 'SIFRE'].includes(j.k)) { if (b) { this.emirSorun = RED[j.k]; this.poz = null; this.on.islemler?.(null); b.bit(new Hata(j.k, RED[j.k])); } return; }
+      if (!this.eh) return;
+      if (zaman >= this.emirZaman && j.l) {                                                // eski kalmış liste yenisini ezmesin
+        this.emirZaman = zaman; if (j.o !== this.oturum) { this.oturum = j.o; this.olaySon = null; } this.emirHal = j.h; this.gercekHesap = !!j.g; this.hacim = j.v; this.emirSorun = null;
+        this.poz = j.l.map(([tip, id, yon, hacim, giris, stop, hedef, limitli]) => ({ tip: tip === 1 ? 'poz' : 'emir', id, yon, hacim, giris, stop: stop || null, hedef: hedef || null, limitli: !!limitli })); this.on.islemler?.(this.poz);
+      }
+      if (j.e) { const s = this.olaySon; this.olaySon = Math.max(s ?? 0, j.son ?? 0); if (s !== null) for (const [n, tur, yon, fiyat, kar] of j.e) if (n > s) this.on.olay?.({ tur: tur === 4 ? 3 : tur, yon, fiyat, kar: tur === 4 ? kar : null, bekleyen: tur === 5 }); }
+      if (b) b.bit(j.k === 'TAMAM' ? null : new Hata(j.k, j.k === 'HAL' ? 'İşlem yapılamadı: ' + (HAL[j.h] ?? 'MT5 izin vermiyor') + '.' : RED[j.k] ?? 'MT5 kabul etmedi (' + j.k + ').'));
+    }
+    async komut(k, ...p) {
+      const no = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''), t = kod.encode([this.oturum, no, Math.round(this.simdi() * 1000), k, ...p].join('|')), m = birlestir(new Uint8Array([69]), new Uint8Array(await sub().sign('HMAC', this.eh, t)).slice(0, 16), t);
+      return new Promise((ok, red) => {
+        const Z = [], b = { bit: h => { Z.forEach(clearTimeout); this.kom.delete(no); if (h) red(h); else ok(); } }; this.kom.set(no, b); const at = () => this.yolla(m).catch(() => { });
+        for (const ms of [900, 2000, 3500, 5500, 8000, 11000, 15000]) Z.push(setTimeout(at, ms)); Z.push(setTimeout(() => b.bit(new Hata('BELIRSIZ', 'MT5’ten cevap gelmedi. Emir gitmiş olabilir, çizgisi çıkıyor mu bak, hemen yeniden basma.')), 19000)); at();
+      });
+    }
+    async islemOku() { if (!this.eh || !this.oturum) return; try { await this.komut('L'); } catch { /* sebebi emirSorun'da */ } }
+    async emir({ yon, limit, giris, stop, hedef }) {
+      if (!this.emirVar) throw new Hata('EMIR_KAPALI', this.emirYazi); if (this.gidiyor) throw new Hata('MESGUL', 'Önceki emir cevap bekliyor.'); const al = yon > 0, on = limit ? giris : al ? this.ask : this.bid, cik = limit ? on : al ? this.bid : this.ask;
+      if (!(on > 0 && cik > 0)) throw new Hata('FIYAT_YOK', RED.FIYAT_YOK); if (!(stop > 0)) throw new Hata('STOPSUZ', RED.STOPSUZ); if (!(yon * (cik - stop) > 0)) throw new Hata('STOP_YON', al ? 'Alışta stop fiyatın altında olmalı.' : 'Satışta stop fiyatın üstünde olmalı.'); if (hedef && !(yon * (hedef - on) > 0)) throw new Hata('HEDEF_YON', al ? 'Alışta hedef fiyatın üstünde olmalı.' : 'Satışta hedef fiyatın altında olmalı.');
+      this.gidiyor = true; try { await this.komut('A', yon, limit ? 'B' : 'P', limit ? giris.toFixed(3) : 0, stop.toFixed(3), hedef ? hedef.toFixed(3) : 0, on.toFixed(3)); } finally { this.gidiyor = false; }
+    }
+    duzelt(n, y) { return this.komut('D', n.id, y.giris.toFixed(3), (y.stop ?? 0).toFixed(3), (y.hedef ?? 0).toFixed(3)); }
+    kapa(n) { return this.komut('K', n.id); }
+    async kapaHepsi() { const L = [...(this.poz ?? [])]; let h = null; try { await this.komut('H'); } catch (e) { h = e; } return L.map(n => ({ n, hata: h && (h.kod === 'BELIRSIZ' || this.poz?.some(q => q.id === n.id)) ? h : null })); }
     hal(kod, metin) { this.durum = kod; this.on.hal(kod, metin); }
     uyan() { if (this.kapat || !this.hatlar.length) return; if (Date.now() - this.sonGelen > 7000) for (const h of this.hatlar) h.tazele(); }
-    kes() { this.kapat = true; clearInterval(this.saat); for (const h of this.hatlar) h.kes(); for (const [, b] of this.bek) { clearTimeout(b.z); b.no(Error('kesildi')); } this.bek.clear(); this.hal('kapali', 'Kapalı'); }
+    kes() { this.kapat = true; clearInterval(this.saat); for (const h of this.hatlar) h.kes(); for (const [, b] of this.bek) { clearTimeout(b.z); b.no(Error('kesildi')); } this.bek.clear(); for (const [, b] of [...this.kom]) b.bit(new Hata('BELIRSIZ', 'Bağlantı kesildi.')); this.poz = null; this.hal('kapali', 'Kapalı'); }
   };
 })();

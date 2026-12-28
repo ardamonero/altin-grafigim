@@ -646,8 +646,8 @@
     } catch { /* kopmuş; yeniden bağlanınca sürer */ }
   }
   const mt5mi = () => !!window.Kopru && bag instanceof Kopru, kapaliYaz = (k, v) => { const y = oku(k, null); if (y) yaz(k, { ...y, kapali: v }); };
-  function mt5Baslat() {                                                                 // bilgisayardaki MT5'in fiyatı: yalnız okunur, emir yolu yok
-    kapaliYaz('ctrader', 1); kapaliYaz('mt5', 0); bag?.kes(); $('hesaplar').hidden = true; bag = new Kopru(oku('mt5', {}), { hal: canliHal, gecmis: canliGecmis, tik: canliTik, kaynak: k => kaynakDegis(k.id), cizim: L => { if (esHazir) esAl(L); }, esle: () => esitle() }); bag.baslat();
+  function mt5Baslat() {                                                                 // bilgisayardaki MT5: fiyat, çizimler ve emir şifresi girildiyse Al/Sat
+    kapaliYaz('ctrader', 1); kapaliYaz('mt5', 0); bag?.kes(); $('hesaplar').hidden = true; bag = new Kopru({ ...oku('mt5', {}), emir: oku('emir', null) }, { islemler: () => { if (bag?.durum) canliYaz(); emirler?.ciz(); }, olay: e => emirler?.olay(e), hal: canliHal, gecmis: canliGecmis, tik: canliTik, kaynak: k => kaynakDegis(k.id), cizim: L => { if (esHazir) esAl(L); }, esle: () => esitle() }); bag.baslat();
   }
   function kaynakDegis(id) { if (sonHesap !== null && sonHesap !== id) { if (T !== null) sarBit(); H1 = H5 = CAN = null; eskiLazim = false; clearTimeout(duzZ); } sonHesap = id; }      // iki brokerın mumu karışmasın
   function canliBaslat(k) {
@@ -663,13 +663,19 @@
     const b = document.createElement('button'), p = document.createElement('p'); p.textContent = yz; b.className = 'ana'; b.type = 'button'; const m = !!oku('mt5', null)?.anahtar; b.textContent = m ? 'MT5’e bağlan' : 'cTrader’a bağlan'; b.onclick = () => $(m ? 'mt5Ac' : 'canliAc').click();
     $('bekle').replaceChildren(p, ...(dugme ? [b] : [])); $('bekle').hidden = false;
   }
+  let sonMetin = '';
+  function canliYaz() {                                                                  // Ayarlar'daki açıklama ve düğmeler
+    const kod = bag.durum, metin = sonMetin, m = mt5mi(), kapali = kod === 'kapali' || kod === 'hata', durgun = m && kod === 'canli' && !bag.piyasa;
+    $('canliYazi').textContent = kod === 'canli' ? m ? 'MT5’ten geliyor: ' + [bag.secili.broker, bag.secili.sembol].filter(Boolean).join(' · ') + (durgun ? '. Piyasa şu an kapalı.' : '.') + ' ' + bag.emirYazi : 'Bağlı: ' + hesapAdi(bag.secili) + (bag.secili.no ? ' · ' + bag.secili.no : '') + (bag.secili.gercek ? '. Gerçek hesapta yalnız fiyat gelir, emir kapalı.' : bag.emirHesabi ? '. Al ve Sat açık, 0.01 lot.' : bag.izin === 'islem' ? '. Bu hesapta 0.01 lot açılamıyor, Al ve Sat kapalı.' : '. İzin yalnız izleme. Al ve Sat için Playground’dan işlem izni al.') : kod === 'kapali' ? 'Kapalı.' + (CAN ? ' Grafik son gelen fiyatta durdu.' : '') : metin;
+    const eA = $('emirAc'); eA.hidden = !(m && kod === 'canli' && bag.oturum); eA.textContent = m && bag.eh ? 'Al ve Sat’ı bu cihazda kapat' : 'Al ve Sat’ı aç';
+    $('mt5Ac').textContent = m && !kapali ? 'Bağlantıyı kes' : 'MT5’ten al'; $('canliAc').textContent = m || kapali ? 'cTrader’a bağlan' : 'Bağlantıyı kes';
+  }
   function canliHal(kod, metin) {
     const m = mt5mi(), kapali = kod === 'kapali' || kod === 'hata', durgun = m && kod === 'canli' && !bag.piyasa;
     if (!chart) bosEkran(kod === 'kapali' ? BOS() : kod === 'hata' ? metin : kod === 'uyuyor' ? metin + '. Bilgisayar ve MT5 açılınca kendiliğinden gelir.' : kod === 'koptu' ? metin + '. Yeniden denenecek.' : 'Mumlar geliyor', kapali);
     if (kod === 'canli') { setTimeout(canliTamamla, 800); if (m) setTimeout(esitle, 50); }
     const e = $('canli'); e.hidden = kod === 'kapali'; e.dataset.hal = durgun ? 'durgun' : kod; e.textContent = durgun ? 'piyasa kapalı' : { canli: 'canlı', baglaniyor: 'bağlanıyor', koptu: 'koptu', uyuyor: 'MT5 kapalı', hata: 'bağlanamadı' }[kod] ?? '';
-    $('canliYazi').textContent = kod === 'canli' ? m ? 'MT5’ten geliyor: ' + [bag.secili.broker, bag.secili.sembol].filter(Boolean).join(' · ') + (durgun ? '. Piyasa şu an kapalı.' : '.') + ' Buradan işlem açılmaz.' : 'Bağlı: ' + hesapAdi(bag.secili) + (bag.secili.no ? ' · ' + bag.secili.no : '') + (bag.secili.gercek ? '. Gerçek hesapta yalnız fiyat gelir, emir kapalı.' : bag.emirHesabi ? '. Al ve Sat açık, 0.01 lot.' : bag.izin === 'islem' ? '. Bu hesapta 0.01 lot açılamıyor, Al ve Sat kapalı.' : '. İzin yalnız izleme. Al ve Sat için Playground’dan işlem izni al.') : kod === 'kapali' ? 'Kapalı.' + (CAN ? ' Grafik son gelen fiyatta durdu.' : '') : metin;
-    $('mt5Ac').textContent = m && !kapali ? 'Bağlantıyı kes' : 'MT5’ten al'; $('canliAc').textContent = m || kapali ? 'cTrader’a bağlan' : 'Bağlantıyı kes'; if (kod === 'hata') haber(metin); emirler?.ciz(); if (chart && adet()) fiyatYaz(mumu(adet() - 1).c);
+    sonMetin = metin; canliYaz(); if (kod === 'hata') haber(metin); emirler?.ciz(); if (chart && adet()) fiyatYaz(mumu(adet() - 1).c);
   }
   const BOS = () => oku('mt5', null)?.anahtar ? 'Canlı altın fiyatı kapalı.' : 'Canlı altın fiyatı için MT5 linkini aç ya da cTrader’a bağlan.';
   function mt5Hazirla() {                                                                // linkteki anahtar bu cihaza alınır, adres çubuğundan silinir
@@ -688,6 +694,11 @@
       const h = mt5Hazirla(); addEventListener('hashchange', () => { if (mt5Hazirla() === 'yeni') { $('ayar').close(); mt5Baslat(); } });
       $('mt5Ac').onclick = () => { if (mt5mi() && !['kapali', 'hata'].includes(bag.durum)) { bag.kes(); kapaliYaz('mt5', 1); } else mt5Baslat(); };
       $('mt5Link').onclick = async () => { const l = location.origin + location.pathname + '#mt5=' + oku('mt5', {}).anahtar; try { await navigator.clipboard.writeText(l); haber('Link kopyalandı. Öteki cihazda bir kez aç'); } catch { prompt('Linki kopyala', l); } };
+      $('emirAc').onclick = async () => { if (bag.eh) { try { localStorage.removeItem('grafik.emir'); } catch { } await bag.emirAc(null); canliYaz(); emirler?.ciz(); return haber('Al ve Sat bu cihazda kapandı'); } $('e_sifre').value = ''; $('emirHata').textContent = ''; $('ayar').close(); $('emirSifre').showModal(); };
+      $('emirForm').onsubmit = async e => {
+        if (e.submitter?.value !== 'ac') return; e.preventDefault(); const s = $('e_sifre').value, H = $('emirHata'), b = e.submitter; if (s.length < 8) { H.textContent = 'Şifre en az 8 karakter.'; return; } if (!mt5mi() || b.disabled) return;
+        b.disabled = true; H.textContent = 'MT5’e soruluyor'; try { const k = await Kopru.emirSifresi(oku('mt5', {}).anahtar, s); await bag.emirAc(k); if (bag.poz === null) { H.textContent = bag.emirSorun ?? 'MT5’ten cevap gelmedi, yeniden dene.'; await bag.emirAc(null); } else { yaz('emir', k); $('e_sifre').value = ''; $('emirSifre').close(); haber(bag.emirYazi); } } finally { b.disabled = false; canliYaz(); emirler?.ciz(); }
+      };
       if (h) return mt5Baslat();
     }
     if (k?.id && !k.kapali) canliBaslat(k); else if (yalniz) bosEkran(BOS());

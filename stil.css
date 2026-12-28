@@ -53,7 +53,7 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9
 #hesaplar{display:grid;gap:6px}#hesaplar button{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--cizgi);text-align:left}#hesaplar b{font-weight:550}#hesaplar small{font-size:14px;color:var(--soluk);font-variant-numeric:tabular-nums}#hesaplar button[aria-pressed=true]{border-color:var(--sec);background:var(--secZemin)}
 #emirCubuk{grid-area:emir;border-top:1px solid var(--cizgi);background:#fff;padding:5px 8px;font-variant-numeric:tabular-nums}
 #emirCubuk .al,#emirCubuk .sat{color:#fff;font-weight:600;background:var(--sec)}#emirCubuk .sat{background:#c62828}
-#eBos{display:flex;align-items:center;gap:8px}#eBos button{flex:1}#eBos small{color:var(--soluk);font-size:13px}
+#eBos{display:flex;align-items:center;gap:8px}#eBos button{flex:1}#eBos small{color:var(--soluk);font-size:13px}#eBos small.gercek{color:#c62828;font-weight:600;text-align:center;line-height:1.15}
 #eTas{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}#eTas .dilim button{min-height:38px}#eBilgi{font-size:14px;color:var(--soluk);text-align:right}#eVaz{border:1px solid var(--cizgi)}
 #eAcik{margin-top:5px;display:flex;align-items:center;justify-content:space-between;gap:10px}#eHal{display:grid;line-height:1.25}#eHal small{font-size:13px;color:var(--soluk)}#eKapat{border:1px solid var(--cizgi);font-weight:600;min-width:108px;white-space:nowrap;flex:none}
 #hatlar{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}

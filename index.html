@@ -38,7 +38,7 @@
 </main>
 
 <section id="emirCubuk" aria-label="Al ve sat" hidden>
-  <div id="eBos"><button id="eSat" class="sat">Sat <b></b></button><small>demo</small><button id="eAl" class="al">Al <b></b></button></div>
+  <div id="eBos"><button id="eSat" class="sat">Sat <b></b></button><small id="eTur">demo</small><button id="eAl" class="al">Al <b></b></button></div>
   <div id="eTas" hidden>
     <div class="dilim" role="group" aria-label="Emir türü"><button id="ePiyasa">Piyasa</button><button id="eLimit">Limit</button></div><span id="eBilgi"></span>
     <button id="eVaz">Vazgeç</button><button id="eGonder" class="al"></button>
@@ -89,7 +89,7 @@
       <h2>Canlı fiyat</h2>
       <p id="canliYazi">Kapalı.</p>
       <div id="hesaplar" role="group" aria-label="Hesap" hidden></div>
-      <div id="mt5Bolum" hidden><button type="button" id="mt5Ac">MT5’ten al</button><button type="button" id="mt5Link">Başka cihaz için linki kopyala</button></div>
+      <div id="mt5Bolum" hidden><button type="button" id="mt5Ac">MT5’ten al</button><button type="button" id="emirAc" hidden>Al ve Sat’ı aç</button><button type="button" id="mt5Link">Başka cihaz için linki kopyala</button></div>
       <button type="button" id="canliAc">cTrader’a bağlan</button>
     </div>
     <h2>Çizimler</h2>
@@ -111,6 +111,17 @@
     <p id="baglanHata" class="kir" role="alert"></p>
     <button value="bagla" class="ana">Bağlan</button>
     <button type="button" id="unut" class="tehlike">Bilgileri bu cihazdan sil</button>
+    <button value="vazgec" formnovalidate>Vazgeç</button>
+  </form>
+</dialog>
+
+<dialog id="emirSifre">
+  <form method="dialog" id="emirForm" autocomplete="off">
+    <h2>Al ve Sat’ı aç</h2>
+    <p>MT5’te köprünün ayarına yazdığın emir şifresini gir. Bu cihazda bir kez girmen yeter. MT5’te hangi hesap açıksa emir ona gider, gerçek hesap da olabilir. Her emir 0.01 lot ve stoplu.</p>
+    <label class="alan"><b>Emir şifresi</b><input id="e_sifre" type="password" autocomplete="off"></label>
+    <p id="emirHata" class="kir" role="alert"></p>
+    <button value="ac" class="ana">Aç</button>
     <button value="vazgec" formnovalidate>Vazgeç</button>
   </form>
 </dialog>
