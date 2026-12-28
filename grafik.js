@@ -307,8 +307,31 @@
   const kayit = t => { $('kayit').textContent = t; };
   const kayitli = () => kayit(bekleyen.size ? bekleyen.size + ' çizim kaydediliyor.' : 'Çizimler ortak kayıtta: telefonda ve bilgisayarda aynı (' + D.filter(d => !d.gizli).length + ' çizim).');
   async function gonder(id, d) {
+    if (yaziyorum) { esKoy(id); return; }
     bekleyen.set(id, d); if (!db) return;
     try { const r = db.doc('cizim/' + id); if (d) { const { id: _, ...v } = d; await r.set(v); esit.add(id); } else { await r.delete(); esit.delete(id); } yaz('esit', [...esit]); if (bekleyen.get(id) === d) bekleyen.delete(id); kayitli(); } catch (e) { kayit('Ortak kayda yazılamadı, çizim yalnız bu cihazda (' + (e?.code || 'bilinmiyor') + ').'); if (e?.code === 'unavailable' && bekleyen.get(id) === d) setTimeout(() => bekleyen.get(id) === d && gonder(id, d), 6000); }
+  }
+  /* ---------- telefon ve bilgisayar aynı: çizimleri bilgisayardaki köprü saklar. Z: çizimin son değişme anı, silinen de durur ---------- */
+  const yaziyorum = !window.claude?.use; let Z = oku('cizimZ', {}), esB = new Set(oku('cizimBekle', [])), esHazir = false, esZ = 0, esIs = null, esEski = false;
+  const esVar = () => mt5mi() && bag.durum === 'canli', esYaz = () => { yaz('cizimZ', Z); yaz('cizimBekle', [...esB]); esYazi(); };
+  const esYazi = () => { if (!oku('mt5', null)?.anahtar) return; const s = D.filter(d => !d.gizli).length; kayit(esEski ? 'Çizimler şimdilik yalnız bu cihazda. Bilgisayardaki köprünün yeni sürümü başlatılınca eşitlenir.' : esB.size ? esB.size + ' değişiklik bekliyor, MT5 bağlanınca öteki cihazlara gider.' : esHazir ? 'Çizimler telefonda ve bilgisayarda aynı (' + s + ' çizim).' : 'Çizimler bu cihazda kayıtlı, MT5 bağlanınca eşitlenir.'); };
+  function esKoy(id) { Z[id] = Math.max(Math.round(Date.now() + (mt5mi() ? bag.fark : oku('cizimFark', 0))), (Z[id] ?? 0) + 1); esB.add(id); esYaz(); clearTimeout(esZ); esZ = setTimeout(esGonder, 250); }
+  function esGonder() {
+    clearTimeout(esZ); if (!esHazir || !esB.size || !esVar()) return;
+    const M = new Map(D.map(d => [d.id, d])); bag.cizimYolla([...esB].map(id => ({ id, z: Z[id], v: M.get(id) ?? null }))).catch(() => { }); esZ = setTimeout(esGonder, 3000);     // cevap gelmezse yeniden
+  }
+  function esAl(L) {                                                                     // yeni olan kazanır
+    if (P || aday) { setTimeout(() => esAl(L), 300); return; }                           // parmak çizimin üstündeyken karışma
+    const G = new Map(); for (const r of L) { const z = Z[r.id] ?? 0; if (r.z < z) { esB.add(r.id); continue; } esB.delete(r.id); if (r.z === z) continue; const v = r.v && { ...r.v, id: r.id }; if (v && !gecerli(v)) continue; Z[r.id] = r.z; G.set(r.id, v); }
+    if (G.size) {
+      const isle = E => { const M = new Map(E.map(d => [d.id, d])); for (const [id, v] of G) if (v) M.set(id, v); else M.delete(id); return [...M.values()]; }, gec = q => JSON.stringify(isle(JSON.parse(q)));
+      D = isle(D); gecmis = gecmis.map(gec); ileri = ileri.map(gec); yaz('cizim', D); if (secili && !D.some(d => d.id === secili && !d.gizli)) sec(null); hesap(); cubuk(); yenile();
+    }
+    esYaz(); if (esB.size) { clearTimeout(esZ); esZ = setTimeout(esGonder, 250); }
+  }
+  function esitle() {                                                                    // her bağlanışta: listeyi al, birleştir, eksik olanı gönder
+    if (!yaziyorum || !esVar() || esIs) return; yaz('cizimFark', bag.fark); esEski = !(bag.surum >= 2); if (esEski) return esYazi();
+    const b = bag; esIs = b.cizimListe().then(L => { if (b !== bag) return; const v = new Set(L.map(r => r.id)); for (const d of D) if (!v.has(d.id) && !esB.has(d.id)) { Z[d.id] ??= Math.round(Date.now() + b.fark); esB.add(d.id); } esHazir = true; esAl(L); }).catch(() => { setTimeout(esitle, 5000); }).finally(() => { esIs = null; });
   }
   async function ortak() {
     if (!window.claude?.use) return;
@@ -624,7 +647,7 @@
   }
   const mt5mi = () => !!window.Kopru && bag instanceof Kopru, kapaliYaz = (k, v) => { const y = oku(k, null); if (y) yaz(k, { ...y, kapali: v }); };
   function mt5Baslat() {                                                                 // bilgisayardaki MT5'in fiyatı: yalnız okunur, emir yolu yok
-    kapaliYaz('ctrader', 1); kapaliYaz('mt5', 0); bag?.kes(); $('hesaplar').hidden = true; bag = new Kopru(oku('mt5', {}), { hal: canliHal, gecmis: canliGecmis, tik: canliTik, kaynak: k => kaynakDegis(k.id) }); bag.baslat();
+    kapaliYaz('ctrader', 1); kapaliYaz('mt5', 0); bag?.kes(); $('hesaplar').hidden = true; bag = new Kopru(oku('mt5', {}), { hal: canliHal, gecmis: canliGecmis, tik: canliTik, kaynak: k => kaynakDegis(k.id), cizim: L => { if (esHazir) esAl(L); }, esle: () => esitle() }); bag.baslat();
   }
   function kaynakDegis(id) { if (sonHesap !== null && sonHesap !== id) { if (T !== null) sarBit(); H1 = H5 = CAN = null; eskiLazim = false; clearTimeout(duzZ); } sonHesap = id; }      // iki brokerın mumu karışmasın
   function canliBaslat(k) {
@@ -643,9 +666,9 @@
   function canliHal(kod, metin) {
     const m = mt5mi(), kapali = kod === 'kapali' || kod === 'hata', durgun = m && kod === 'canli' && !bag.piyasa;
     if (!chart) bosEkran(kod === 'kapali' ? BOS() : kod === 'hata' ? metin : kod === 'uyuyor' ? metin + '. Bilgisayar ve MT5 açılınca kendiliğinden gelir.' : kod === 'koptu' ? metin + '. Yeniden denenecek.' : 'Mumlar geliyor', kapali);
-    if (kod === 'canli') setTimeout(canliTamamla, 800);
+    if (kod === 'canli') { setTimeout(canliTamamla, 800); if (m) setTimeout(esitle, 50); }
     const e = $('canli'); e.hidden = kod === 'kapali'; e.dataset.hal = durgun ? 'durgun' : kod; e.textContent = durgun ? 'piyasa kapalı' : { canli: 'canlı', baglaniyor: 'bağlanıyor', koptu: 'koptu', uyuyor: 'MT5 kapalı', hata: 'bağlanamadı' }[kod] ?? '';
-    $('canliYazi').textContent = kod === 'canli' ? m ? 'MT5’ten geliyor: ' + [bag.secili.broker, bag.secili.sembol].filter(Boolean).join(' · ') + (durgun ? '. Piyasa şu an kapalı.' : '.') + ' Yalnız fiyat gelir, buradan işlem açılmaz.' : 'Bağlı: ' + hesapAdi(bag.secili) + (bag.secili.no ? ' · ' + bag.secili.no : '') + (bag.secili.gercek ? '. Gerçek hesapta yalnız fiyat gelir, emir kapalı.' : bag.emirHesabi ? '. Al ve Sat açık, 0.01 lot.' : bag.izin === 'islem' ? '. Bu hesapta 0.01 lot açılamıyor, Al ve Sat kapalı.' : '. İzin yalnız izleme. Al ve Sat için Playground’dan işlem izni al.') : kod === 'kapali' ? 'Kapalı.' + (CAN ? ' Grafik son gelen fiyatta durdu.' : '') : metin;
+    $('canliYazi').textContent = kod === 'canli' ? m ? 'MT5’ten geliyor: ' + [bag.secili.broker, bag.secili.sembol].filter(Boolean).join(' · ') + (durgun ? '. Piyasa şu an kapalı.' : '.') + ' Buradan işlem açılmaz.' : 'Bağlı: ' + hesapAdi(bag.secili) + (bag.secili.no ? ' · ' + bag.secili.no : '') + (bag.secili.gercek ? '. Gerçek hesapta yalnız fiyat gelir, emir kapalı.' : bag.emirHesabi ? '. Al ve Sat açık, 0.01 lot.' : bag.izin === 'islem' ? '. Bu hesapta 0.01 lot açılamıyor, Al ve Sat kapalı.' : '. İzin yalnız izleme. Al ve Sat için Playground’dan işlem izni al.') : kod === 'kapali' ? 'Kapalı.' + (CAN ? ' Grafik son gelen fiyatta durdu.' : '') : metin;
     $('mt5Ac').textContent = m && !kapali ? 'Bağlantıyı kes' : 'MT5’ten al'; $('canliAc').textContent = m || kapali ? 'cTrader’a bağlan' : 'Bağlantıyı kes'; if (kod === 'hata') haber(metin); emirler?.ciz(); if (chart && adet()) fiyatYaz(mumu(adet() - 1).c);
   }
   const BOS = () => oku('mt5', null)?.anahtar ? 'Canlı altın fiyatı kapalı.' : 'Canlı altın fiyatı için MT5 linkini aç ya da cTrader’a bağlan.';
@@ -732,7 +755,7 @@
   $('ayarAc').onclick = () => $('ayar').showModal(); $('ayar').addEventListener('click', e => { if (e.target === $('ayar')) $('ayar').close(); });
   for (const [id, a] of [['a_mum', 'mum'], ['a_disi', 'disi'], ['a_fvg', 'fvg'], ['a_swing', 'swing'], ['a_sfib', 'sfib'], ['a_son', 'son']]) { $(id).checked = ayar[a]; $(id).onchange = e => { ayar[a] = e.target.checked; yaz('ayar', ayar); bos = null; hesap(); }; }
   for (const b of document.querySelectorAll('[data-renk]')) b.onclick = () => { ayar.renk = b.dataset.renk; yaz('ayar', ayar); renkler(); };
-  let emin = 0; $('hepsi').onclick = e => { if (Date.now() - emin > 4000) { emin = Date.now(); e.target.textContent = 'Emin misin? Bir daha dokun'; setTimeout(() => e.target.textContent = 'Bütün çizimleri sil', 4000); } else { emin = 0; kaydet(cikar(() => true)); e.target.textContent = 'Bütün çizimleri sil'; $('ayar').close(); haber('Çizimler silindi. Üstteki okla geri alabilirsin'); } };
+  let emin = 0; $('hepsi').onclick = e => { if (Date.now() - emin > 4000) { emin = Date.now(); e.target.textContent = oku('mt5', null)?.anahtar && yaziyorum && !esEski ? 'Telefonda da bilgisayarda da silinir, bir daha dokun' : 'Emin misin? Bir daha dokun'; setTimeout(() => e.target.textContent = 'Bütün çizimleri sil', 4000); } else { emin = 0; kaydet(cikar(() => true)); e.target.textContent = 'Bütün çizimleri sil'; $('ayar').close(); haber('Çizimler silindi. Üstteki okla geri alabilirsin'); } };
   function shift(v) { if (shf === v || !sonN) return; shf = v; if (P?.tip === 'tut') tasi(...sonN); else if (aday && arac === 'trend') onizle(...sonN); }
   addEventListener('keyup', e => { if (e.key === 'Shift') shift(false); });
   addEventListener('keydown', e => {
