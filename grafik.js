@@ -123,12 +123,19 @@
       const B = S[x], k = kapali(x), bas = Math.max(0, Math.floor((k - 6000) / 2000) * 2000); let im = k * 7 + bas; for (let i = bas; i < k; i++) im += (B.h[i] + 2 * B.l[i] + 3 * B.c[i] + 5 * B.o[i]) * (1 + i % 7);
       if (otoB[x]?.im !== im) {
         const P = {}, m = k - bas; for (const a of ['t', 'o', 'h', 'l', 'c']) P[a] = B[a].slice(bas, k);
-        otoB[x] = { im, m, R: Bolge.coz(P, m, M.atr(P)).filter(z => z.bit >= m).map(z => ({ ...z, id: 'oto' + x + '_' + P.t[z.i] + (z.y > 0 ? 't' : 'a'), tf: x, t: P.t[z.i], geldi: z.deg >= 0 })) };
+        otoB[x] = { im, m, R: Bolge.coz(P, m, M.atr(P)).filter(z => z.bit >= m).map(z => ({ ...z, id: 'oto' + x + '_' + P.t[z.i] + (z.y > 0 ? 't' : 'a'), tf: x, t: P.t[z.i], td: P.t[z.deg] })) };
       }
       const el = D.filter(d => d.k === 'kutu' && d.tf === x && goster(d));      // aynı kutuyu sen çizdiysen seninki kalır
-      oto.push(...Bolge.sec(otoB[x].R.filter(z => !sil.has(z.id)), otoB[x].m, KAC[x]).filter(z => !el.some(d => Math.abs(d.t - z.t) <= 2 * DK[x] && Math.min(d.u, z.u) - Math.max(d.a, z.a) >= .5 * Math.min(d.u - d.a, z.u - z.a))));
+      oto.push(...Bolge.sec(otoB[x].R.filter(z => !sil.has(z.id)), otoB[x].m, KAC[x]).filter(z => !el.some(d => Math.abs(d.t - z.t) <= 2 * DK[x] && Math.min(d.u, z.u) - Math.max(d.a, z.a) >= .5 * Math.min(d.u - d.a, z.u - z.a))).map(z => { const kes = temas(z, x, k); return { ...z, kes, geldi: kes !== null }; }));
     }
   }
+  /* bölge fiyat değene kadar sağa uzar, değdiği mumda biter. Değen mumu ekrandaki dilimde arar, oluşan mum da sayılır: 15'lik mumun kapanması beklenmez */
+  function temas(z, x, k) {
+    const t0 = z.deg >= 0 ? z.td : S[x].t[k - 1] + DK[x], a = adet();
+    for (let i = alt(S[tf].t, t0 - 1); i < a; i++) { const m = mumu(i); if (m.l <= z.u && m.h >= z.a) return m.t; }
+    return z.deg >= 0 ? z.td : null;
+  }
+  const otoSag = z => z.kes === null ? W + 4 : X(kis && z.kes >= kis.t ? n : yer(z.kes)) + ara / 2;     // kutunun sağ kenarı
   const varMi = id => D.some(d => d.id === id && !d.gizli) || oto.some(z => z.id === id);
   const cihaz = () => { let c = oku('cihaz', null); if (!c) yaz('cihaz', c = 'sil_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)); return c; };
   function bolgeSil(id) {                                        // her cihaz yalnız kendi kaydına yazar, ekranda hepsinin toplamı sayılır: iki cihaz birbirini ezmez
@@ -182,7 +189,7 @@
       c.fillStyle = 'rgba(48,52,60,.52)';                         // dolan kısım koyu gri, dolduran mumda biter
       for (const [p, q, k] of g.d) { const s2 = X(k); if (s2 < 0) continue; const y = PY(q), b = Math.max(1, PY(p) - y), s1 = Math.max(0, x); if (y > Yuk || y + b < 0) continue; c.fillRect(s1, y, s2 - s1, b); }
     }
-    for (const z of oto) { const x = Math.max(0, X(yer(z.t)) - ara / 2), y = PY(z.u), b = Math.max(1, PY(z.a) - y); if (x > W || y > Yuk || y + b < 0) continue; c.fillStyle = DILIM[z.tf] + (z.geldi ? '18' : '2b'); c.fillRect(x, y, W - x, b); }
+    for (const z of oto) { const x = Math.max(0, X(yer(z.t)) - ara / 2), y = PY(z.u), b = Math.max(1, PY(z.a) - y), sg = otoSag(z); if (x > W || sg < 0 || y > Yuk || y + b < 0) continue; c.fillStyle = DILIM[z.tf] + (z.geldi ? '18' : '2b'); c.fillRect(x, y, sg - x, b); }
     for (const d of liste()) if (POZ[d.k]) {
       const s = pozYer(d); if (s.x2 < 0 || s.x1 > W) continue;
       c.globalAlpha = s.r?.hal === 'iptal' ? .35 : 1;
@@ -287,9 +294,9 @@
   function otoCiz(c) {
     c.setLineDash([]);
     for (const z of [...oto].sort((a, b) => (a.id === secili) - (b.id === secili))) {
-      const x = X(yer(z.t)) - ara / 2, y1 = PY(z.u), y2 = PY(z.a), s = z.id === secili; if (x > W || y2 < 0 || y1 > Yuk) continue;
-      if (s) { c.fillStyle = 'rgba(11,87,208,.10)'; c.fillRect(x, y1, W - x + 4, Math.max(1, y2 - y1)); }
-      c.globalAlpha = s ? 1 : z.geldi ? .6 : .9; c.strokeStyle = s ? '#0b57d0' : DILIM[z.tf]; c.lineWidth = s ? 2 : 1; c.strokeRect(x, y1, W - x + 4, Math.max(1, y2 - y1)); c.globalAlpha = 1;
+      const x = X(yer(z.t)) - ara / 2, y1 = PY(z.u), y2 = PY(z.a), s = z.id === secili, sg = otoSag(z); if (x > W || sg < 0 || y2 < 0 || y1 > Yuk) continue;
+      if (s) { c.fillStyle = 'rgba(11,87,208,.10)'; c.fillRect(x, y1, sg - x, Math.max(1, y2 - y1)); }
+      c.globalAlpha = s ? 1 : z.geldi ? .6 : .9; c.strokeStyle = s ? '#0b57d0' : DILIM[z.tf]; c.lineWidth = s ? 2 : 1; c.strokeRect(x, y1, sg - x, Math.max(1, y2 - y1)); c.globalAlpha = 1;
     }
   }
   const olcuYazi = d => { const f = d.p2 - d.a; return dolar(f) + ' · ' + Math.round(Math.abs(f) * 100) + ' puan'; };
@@ -438,7 +445,7 @@
   function vur(x, y) {
     const sira = d => d.k === 'kutu' ? 2 : POZ[d.k] ? 1 : 0, L = liste().reverse().sort((a, b) => sira(a) - sira(b));
     const el = L.find(d => degdi(d, x, y)); if (el) return el.id;
-    const A = oto.filter(z => x > X(yer(z.t)) - ara / 2 - 6 && y > PY(z.u) - 6 && y < PY(z.a) + 6).sort((p, q) => p.u - p.a - q.u + q.a), i = A.findIndex(z => z.id === secili);
+    const A = oto.filter(z => x > X(yer(z.t)) - ara / 2 - 6 && x < otoSag(z) + 6 && y > PY(z.u) - 6 && y < PY(z.a) + 6).sort((p, q) => p.u - p.a - q.u + q.a), i = A.findIndex(z => z.id === secili);
     return A[(i + 1) % A.length]?.id ?? null;                    // üst üsteyse önce küçüğü, bir daha dokununca alttaki
   }
 
