@@ -105,7 +105,7 @@
     I = new Map(D.filter(d => POZ[d.k]).map(d => [d.id, islem(d)]));
     Y = ayar.mum ? M.yazilar(B, h, n, K, ayar.disi) : [];
     if (ayar.fvg) {
-      if (!bos || bos.tf !== tf || n < bos.n || n - bos.n > 50) { bos = { tf, n: Math.max(2, n - 2000), G: new M.Bosluk() }; }
+      if (!bos || bos.tf !== tf || n < bos.n || n - bos.n > 50) { bos = { tf, n: 2, G: new M.Bosluk() }; }
       for (; bos.n < n; bos.n++) bos.G.ekle(B, bos.n, true);
       bosN = bos.G.G.map(g => ({ ...g, d: [...g.d] }));
       if (kis) { const g = new M.Bosluk(); g.G = bosN; g.ekle({ h: [kis.h], l: [kis.l] }, 0, false, n); bosN = g.G; }
@@ -291,7 +291,9 @@
     paneViews: () => [
       { zOrder: () => 'bottom', renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => altKatman(s.context)) }) },
       { zOrder: () => 'top', renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => ustKatman(s.context)) }) }],
-    priceAxisViews: () => { const d = aday && aday.k !== 'geri' ? aday : D.find(d => d.id === secili); return !d ? [] : [d.a, d.u, d.p2, d.s, d.h].filter(p => p !== undefined).map(p => ({ coordinate: () => PY(p), text: () => f2(p), textColor: () => '#fff', backColor: () => '#0b57d0', visible: () => true, tickVisible: () => true })); }
+    priceAxisViews: () => { const d = aday && aday.k !== 'geri' ? aday : D.find(d => d.id === secili); const L = !d ? [] : [d.a, d.u, d.p2, d.s, d.h].filter(p => p !== undefined).map(p => ({ coordinate: () => PY(p), text: () => f2(p), textColor: () => '#fff', backColor: () => '#0b57d0', visible: () => true, tickVisible: () => true }));
+      const y = kalanS === null || !gorunen ? null : sayacYeri(); if (y !== null) L.push({ coordinate: () => y, text: () => sayacYaz(kalanS), textColor: () => '#fff', backColor: () => '#5c6370', visible: () => true, tickVisible: () => false }); return L;
+    }
   };
 
   /* ---------- çizim listesi ---------- */
@@ -629,8 +631,22 @@
     } catch { /* bir sonraki kapanışta yeniden */ }
   }
   const tumu = x => { const B = S[x], L = B.t.map((t, i) => ({ t, o: B.o[i], h: B.h[i], l: B.l[i], c: B.c[i] })); if (CAN.C[x]) L.push(CAN.C[x]); return L; };
+  /* ---------- mumun kapanmasına kalan süre: fiyat etiketinin altında, yalnız canlıyken ---------- */
+  const mSaat = { dk: 0, a: -Infinity, b: -Infinity }; let kalanS = null;                // cihaz saati yanlış olabilir: borsanın saati son iki dakikanın en taze fiyatından
+  function saatAl(t) { const s = Date.now() / 1000, z = Math.floor(s / 60); if (z !== mSaat.dk) { mSaat.b = z - mSaat.dk === 1 ? mSaat.a : -Infinity; mSaat.a = -Infinity; mSaat.dk = z; } mSaat.a = Math.max(mSaat.a, t - s); }
+  function kalan() {
+    if (T !== null || !CAN || !chart || bag?.durum !== 'canli' || bag.piyasa === false || !adet()) return null;
+    const f = Math.max(mSaat.a, mSaat.b), s = Math.max(CAN.t, Number.isFinite(f) ? Date.now() / 1000 + f : bag.simdi() + U2), k = mumu(adet() - 1).t + DK[tf] - s;
+    return k < -120 ? null : Math.min(DK[tf], Math.max(0, Math.ceil(k)));                 // yeni mumun ilk fiyatı gelene kadar 00:00
+  }
+  const sayacYaz = k => String(Math.floor(k / 60)).padStart(2, '0') + ':' + String(k % 60).padStart(2, '0');
+  function sayacYeri() {                                                                 // son mum ekrandaysa fiyat etiketinin altı, değilse fiyat çizgisinin üstü
+    const y = PY(mumu(adet() - 1).c), r = ts.getVisibleLogicalRange(), son = !r || r.to >= adet() - 1.5; if (y < 0 || y > Yuk) return null;
+    return !son ? y : y + 27 > Yuk ? y - 18 : y + 18;
+  }
+  setInterval(() => { const k = kalan(); if (k !== kalanS) { kalanS = k; if (chart) yenile(); } }, 200);
   function canliTik(q) {
-    if (!CAN) return; CAN.t = Math.max(CAN.t, q.t + U2); const b = Math.floor((q.t + U2) / 60) * 60, c = CAN.C[1];
+    if (!CAN) return; saatAl(q.t + U2); CAN.t = Math.max(CAN.t, q.t + U2); const b = Math.floor((q.t + U2) / 60) * 60, c = CAN.C[1];
     canliMum(q.mum ? { ...q.mum, t: q.mum.t + U2 } : c?.t === b ? { ...c, h: Math.max(c.h, q.bid), l: Math.min(c.l, q.bid), c: q.bid } : { t: b, o: q.bid, h: q.bid, l: q.bid, c: q.bid });
     if (!cizZ) cizZ = setTimeout(() => { cizZ = 0; if (!CAN || T !== null) return; const o = n, eskiI = I; mumlar(true); const once = hesap(); if (n > o) { olaylar(o, once, eskiI); sonucla(); cubuk(); } }, 60); if (T !== null) emirler?.ciz();
   }
@@ -778,5 +794,5 @@
     else if (T !== null && k === 'arrowright') { dur(); adim(1); e.preventDefault(); } else if (T !== null && k === 'arrowleft') { dur(); adim(-1); e.preventDefault(); } else if (T !== null && k === ' ') { oynat(); e.preventDefault(); }
   });
   basla().catch(e => { $('bekle').textContent = 'Grafik açılamadı: ' + e.message + '. Sayfayı yenile.'; });
-  window.Grafik = { islem, hesapDene: () => hesap(), get durum() { return { tf, T, n, kis, D, K, Y, bosN, ara, x0, W, Yuk, secili, arac, aday, I, S, CAN, bag, sw, hrk }; }, X, PY, XT, sar, adim, dilim };  // sınama için
+  window.Grafik = { kalan, islem, hesapDene: () => hesap(), get durum() { return { tf, T, n, kis, D, K, Y, bosN, ara, x0, W, Yuk, secili, arac, aday, I, S, CAN, bag, sw, hrk }; }, X, PY, XT, sar, adim, dilim };  // sınama için
 }

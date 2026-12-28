@@ -212,15 +212,17 @@
     constructor() { this.G = []; }
     ekle(B, i, kapali, mum = i) {                    // g.p açık parçalar, g.d dolan parçalar [alt, üst, dolduran mum]
       const lo = B.l[i], hi = B.h[i];
+      let dolan = false;
       for (const g of this.G) if (g.p.length) {
+        if (hi <= g.p[0][0] || lo >= g.p[g.p.length - 1][1]) continue;                          // mum bu boşluğa değmiyor (parçalar alttan üste sıralı)
         const y = [];
         for (const [p, q] of g.p) {
           const a = max(p, lo), u = min(q, hi);
           if (u > a) { g.d.push([a, u, mum]); if (a > p) y.push([p, a]); if (q > u) y.push([u, q]); } else y.push([p, q]);
         }
-        g.p = y;
+        g.p = y; if (!y.length) dolan = true;
       }
-      this.G = this.G.filter(g => g.p.length);
+      if (dolan) this.G = this.G.filter(g => g.p.length);
       if (kapali && i > 1) {
         if (lo > B.h[i - 2]) this.G.push({ i: i - 1, y: 1, p: [[B.h[i - 2], lo]], d: [] });
         if (hi < B.l[i - 2]) this.G.push({ i: i - 1, y: -1, p: [[hi, B.l[i - 2]]], d: [] });
