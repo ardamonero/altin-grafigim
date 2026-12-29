@@ -1,4 +1,4 @@
-/* MT5 bağlantısı: bilgisayardaki Altın Köprü'nün şifreli gönderdiği fiyatı okur. Fiyat, mum, çizimler; emir şifresi girildiyse Al ve Sat (0.01 lot, stoplu, yalnız düğmeye basınca). Saatler UTC saniye.
+/* MT5 bağlantısı: bilgisayardaki Altın Köprü'nün şifreli gönderdiği fiyatı okur. Fiyat, mum, çizimler; emir şifresi girildiyse Al ve Sat (stoplu, yalnız düğmeye basınca). Saatler UTC saniye.
    Yol: MT5 -> aktarıcı (HiveMQ ve EMQX, hangisi ulaşırsa) -> bu sayfa. Aktarıcı yalnız karışık bayt görür; anahtar linkte # işaretinden sonra durur, siteye ve aktarıcıya gitmez. */
 globalThis.Kopru = (() => {
   const SUNUCU = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], GUN = 86400, SUS = 13000;
@@ -53,7 +53,7 @@ globalThis.Kopru = (() => {
   const KISA = { 1: 'MT5 bağlı değil', 2: 'Algo kapalı', 3: 'İzin yok' };
   const RED = {
     KAPALI: 'MT5’te emir şifresi yazılı değil.', KILIT: 'Şifre çok kez yanlış girildi. 5 dakika sonra dene.', SIFRE: 'Emir şifresi MT5’tekiyle aynı değil.', OTURUM: 'MT5 yeniden başladı ya da hesap değişti, emir gitmedi. Hesaba bak, yeniden bas.', GEC: 'Emir MT5’e geç ulaştı, uygulanmadı. Yeniden basabilirsin.',
-    COK: 'Aynı anda en çok 20 işlem açılabilir.', KAYDI: 'Fiyat 1 dolardan fazla kaydı, işlem açılmadı.', STOPSUZ: 'Stopsuz emir gitmez.', STOP_YON: 'Stop yanlış tarafta kaldı, işlem açılmadı.', HEDEF_YON: 'Hedef yanlış tarafta kaldı, işlem açılmadı.', FIYAT_YOK: 'Şu an fiyat yok.', YOK: 'Bu işlem ya da emir artık yok.',
+    COK: 'Aynı anda en çok 20 işlem açılabilir.', KAYDI: 'Fiyat 1 dolardan fazla kaydı, işlem açılmadı.', STOPSUZ: 'Stopsuz emir gitmez.', LOT: 'Bu büyüklükte lot açılamıyor.', STOP_YON: 'Stop yanlış tarafta kaldı, işlem açılmadı.', HEDEF_YON: 'Hedef yanlış tarafta kaldı, işlem açılmadı.', FIYAT_YOK: 'Şu an fiyat yok.', YOK: 'Bu işlem ya da emir artık yok.',
     STOP_KONMADI: 'DİKKAT: İşlem açıldı ama stop konamadı. Hemen stop koy ya da kapat.', BELIRSIZ: 'Broker cevap vermedi. Emir gitmiş olabilir, çizgisi çıkıyor mu bak, hemen yeniden basma.',
     R10004: 'Fiyat değişti, yeniden dene.', R10006: 'Broker emri reddetti.', R10014: 'İşlem büyüklüğü kabul edilmedi.', R10015: 'Bu fiyat kabul edilmedi.', R10016: 'Stop ya da hedef kabul edilmedi. Fiyattan biraz uzağa koy.', R10017: 'Bu hesapta işlem kapalı.', R10018: 'Piyasa kapalı.', R10019: 'Bakiye bu işleme yetmiyor.', R10020: 'Fiyat değişti, yeniden dene.', R10021: 'Şu an fiyat yok.', R10024: 'Çok sık istek gitti, birazdan dene.', R10026: 'Broker bu hesapta programla işlemi kapatmış.', R10027: 'MT5’te Algo Trading düğmesi kapalı.', R10029: 'Fiyat çizgiye çok yakın, şu an değiştirilemiyor.', R10036: 'Bu işlem zaten kapanmış.', R4752: 'MT5’te Algo Trading düğmesi kapalı.'
   };
@@ -142,19 +142,19 @@ globalThis.Kopru = (() => {
       return [...new Uint8Array(await sub().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: tuz, iterations: 20000 }, p, 256))].map(b => b.toString(16).padStart(2, '0')).join('');
     }
     async emirAc(k) { this.k.emir = k; this.eh = k ? await emirAnahtari(k) : null; this.emirSifirla(); if (k && this.oturum) await this.islemOku(); }
-    emirSifirla() { this.poz = null; this.hacim = 0; this.emirHal = null; this.emirSorun = null; this.olaySon = null; this.on.islemler?.(null); }
+    emirSifirla() { this.poz = null; this.hacim = 0; this.lotUst = 1; this.bakiye = this.bugun = null; this.emirHal = null; this.emirSorun = null; this.olaySon = null; this.on.islemler?.(null); }
     get emirHesabi() { return !!this.eh && !!this.oturum && !this.emirSorun && this.poz !== null && this.hacim > 0; }
     get emirVar() { return this.emirHesabi && this.durum === 'canli' && this.emirHal === 0; }
     get emirKisa() { return this.emirHal ? KISA[this.emirHal] ?? 'kapalı' : null; }
     get emirYazi() {                                                                       // Ayarlar'daki açıklama
       if (this.oturum === undefined) return 'Al ve Sat için bilgisayardaki köprünün yeni sürümü gerekir.'; if (!this.oturum) return 'Al ve Sat için MT5’te köprünün ayarına emir şifresi yaz.'; if (!this.eh) return 'Al ve Sat bu cihazda kapalı.'; if (this.emirSorun) return this.emirSorun;
-      return this.poz === null ? 'Al ve Sat açılıyor.' : this.emirHal ? 'Al ve Sat kapalı: ' + (HAL[this.emirHal] ?? 'MT5 izin vermiyor') + '.' : 'Al ve Sat açık: ' + (this.gercekHesap ? 'GERÇEK hesap' : 'demo hesap') + ', 0.01 lot.';
+      return this.poz === null ? 'Al ve Sat açılıyor.' : this.emirHal ? 'Al ve Sat kapalı: ' + (HAL[this.emirHal] ?? 'MT5 izin vermiyor') + '.' : 'Al ve Sat açık: ' + (this.gercekHesap ? 'GERÇEK hesap' : 'demo hesap') + (this.lotUst > 1 ? ', tek emirde en çok ' + (this.lotUst / 100).toFixed(2) + ' lot.' : ', 0.01 lot.');
     }
     emirGeldi(j, zaman) {
       const b = j.n ? this.kom.get(j.n) : null; if (['KAPALI', 'KILIT', 'SIFRE'].includes(j.k)) { if (b) { this.emirSorun = RED[j.k]; this.poz = null; this.on.islemler?.(null); b.bit(new Hata(j.k, RED[j.k])); } return; }
       if (!this.eh) return;
       if (zaman >= this.emirZaman && j.l) {                                                // eski kalmış liste yenisini ezmesin
-        this.emirZaman = zaman; if (j.o !== this.oturum) { this.oturum = j.o; this.olaySon = null; } this.emirHal = j.h; this.gercekHesap = !!j.g; this.hacim = j.v; this.emirSorun = null;
+        this.emirZaman = zaman; if (j.o !== this.oturum) { this.oturum = j.o; this.olaySon = null; } this.emirHal = j.h; this.gercekHesap = !!j.g; this.hacim = j.v; this.lotUst = j.m ?? 1; this.bakiye = j.b ?? null; this.bugun = j.u ?? null; this.para = j.c || 'USD'; this.emirSorun = null;      // eski köprü bunları yollamaz: 0.01 lot, bakiye yok
         this.poz = j.l.map(([tip, id, yon, hacim, giris, stop, hedef, limitli]) => ({ tip: tip === 1 ? 'poz' : 'emir', id, yon, hacim, giris, stop: stop || null, hedef: hedef || null, limitli: !!limitli })); this.on.islemler?.(this.poz);
       }
       if (j.e) { const s = this.olaySon; this.olaySon = Math.max(s ?? 0, j.son ?? 0); if (s !== null) for (const [n, tur, yon, fiyat, kar] of j.e) if (n > s) this.on.olay?.({ tur: tur === 4 ? 3 : tur, yon, fiyat, kar: tur === 4 ? kar : null, bekleyen: tur === 5 }); }
@@ -168,10 +168,10 @@ globalThis.Kopru = (() => {
       });
     }
     async islemOku() { if (!this.eh || !this.oturum) return; try { await this.komut('L'); } catch { /* sebebi emirSorun'da */ } }
-    async emir({ yon, limit, giris, stop, hedef }) {
+    async emir({ yon, limit, giris, stop, hedef, hacim }) {
       if (!this.emirVar) throw new Hata('EMIR_KAPALI', this.emirYazi); if (this.gidiyor) throw new Hata('MESGUL', 'Önceki emir cevap bekliyor.'); const al = yon > 0, on = limit ? giris : al ? this.ask : this.bid, cik = limit ? on : al ? this.bid : this.ask;
-      if (!(on > 0 && cik > 0)) throw new Hata('FIYAT_YOK', RED.FIYAT_YOK); if (!(stop > 0)) throw new Hata('STOPSUZ', RED.STOPSUZ); if (!(yon * (cik - stop) > 0)) throw new Hata('STOP_YON', al ? 'Alışta stop fiyatın altında olmalı.' : 'Satışta stop fiyatın üstünde olmalı.'); if (hedef && !(yon * (hedef - on) > 0)) throw new Hata('HEDEF_YON', al ? 'Alışta hedef fiyatın üstünde olmalı.' : 'Satışta hedef fiyatın altında olmalı.');
-      this.gidiyor = true; try { await this.komut('A', yon, limit ? 'B' : 'P', limit ? giris.toFixed(3) : 0, stop.toFixed(3), hedef ? hedef.toFixed(3) : 0, on.toFixed(3)); } finally { this.gidiyor = false; }
+      if (!(on > 0 && cik > 0)) throw new Hata('FIYAT_YOK', RED.FIYAT_YOK); const kat = Math.round((hacim ?? this.hacim) / this.hacim); if (!(kat >= 1 && kat <= this.lotUst)) throw new Hata('LOT', RED.LOT); if (!(stop > 0)) throw new Hata('STOPSUZ', RED.STOPSUZ); if (!(yon * (cik - stop) > 0)) throw new Hata('STOP_YON', al ? 'Alışta stop fiyatın altında olmalı.' : 'Satışta stop fiyatın üstünde olmalı.'); if (hedef && !(yon * (hedef - on) > 0)) throw new Hata('HEDEF_YON', al ? 'Alışta hedef fiyatın üstünde olmalı.' : 'Satışta hedef fiyatın altında olmalı.');
+      this.gidiyor = true; try { await this.komut('A', yon, limit ? 'B' : 'P', limit ? giris.toFixed(3) : 0, stop.toFixed(3), hedef ? hedef.toFixed(3) : 0, on.toFixed(3), ...(kat > 1 ? [(kat / 100).toFixed(2)] : [])); } finally { this.gidiyor = false; }
     }
     duzelt(n, y) { return this.komut('D', n.id, y.giris.toFixed(3), (y.stop ?? 0).toFixed(3), (y.hedef ?? 0).toFixed(3)); }
     kapa(n) { return this.komut('K', n.id); }

@@ -38,9 +38,10 @@
 </main>
 
 <section id="emirCubuk" aria-label="Al ve sat" hidden>
+  <div id="eHesap" hidden><span>Bakiye <b id="eBakiye"></b></span><span id="eAnlikKap">Açık <b id="eAnlik"></b></span><span>Bugün <b id="eBugun"></b></span></div>
   <div id="eBos"><button id="eSat" class="sat">Sat <b></b></button><small id="eTur">demo</small><button id="eAl" class="al">Al <b></b></button></div>
   <div id="eTas" hidden>
-    <div class="dilim" role="group" aria-label="Emir türü"><button id="ePiyasa">Piyasa</button><button id="eLimit">Limit</button></div><span id="eBilgi"></span>
+    <div class="dilim" role="group" aria-label="Emir türü"><button id="ePiyasa">Piyasa</button><button id="eLimit">Limit</button></div><div id="eLot" role="group" aria-label="Lot" hidden><button id="eLotAz" aria-label="Lotu azalt">−</button><b id="eLotYazi"></b><button id="eLotCok" aria-label="Lotu artır">+</button></div><span id="eBilgi"></span>
     <button id="eVaz">Vazgeç</button><button id="eGonder" class="al"></button>
   </div>
   <div id="eAcik" hidden><span id="eHal"><b></b><small></small></span><button id="eKapat">Kapat</button></div>
@@ -122,7 +123,7 @@
 <dialog id="emirSifre">
   <form method="dialog" id="emirForm" autocomplete="off">
     <h2>Al ve Sat’ı aç</h2>
-    <p>MT5’te köprünün ayarına yazdığın emir şifresini gir. Bu cihazda bir kez girmen yeter. MT5’te hangi hesap açıksa emir ona gider, gerçek hesap da olabilir. Her emir 0.01 lot ve stoplu.</p>
+    <p>MT5’te köprünün ayarına yazdığın emir şifresini gir. Bu cihazda bir kez girmen yeter. MT5’te hangi hesap açıksa emir ona gider, gerçek hesap da olabilir. Stopsuz emir gitmez.</p>
     <label class="alan"><b>Emir şifresi</b><input id="e_sifre" type="password" autocomplete="off"></label>
     <p id="emirHata" class="kir" role="alert"></p>
     <button value="ac" class="ana">Aç</button>

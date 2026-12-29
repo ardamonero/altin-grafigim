@@ -1,11 +1,12 @@
 /* Al / Sat çubuğu ve grafikteki işlem çizgileri (TradingView gibi: çizginin etiketinden tutup sürükle).
-   cTrader emrini canli.js (yalnız demo), MT5 emrini kopru.js gönderir (demo ve gerçek, emir şifresiyle). İkisinde de 0.01 lot ve stop şart. */
+   cTrader emrini canli.js (yalnız demo), MT5 emrini kopru.js gönderir (demo ve gerçek, emir şifresiyle). İkisinde de stop şart. Lot cTrader'da 0.01, MT5'te köprünün izin verdiği yere kadar seçilir. */
 globalThis.EmirEkrani = o => {
   const { $, f2, dolar, haber } = o, kat = $('hatlar'), cub = $('emirCubuk'), ILK = 5, AD = y => y > 0 ? 'Alış' : 'Satış';
   const yuv = p => Math.round(p * 100) / 100, hat = new Map(); let tas = null, sur = null, gid = false, emin = 0, tekEmin = null, toplu = null, topluAn = 0, aktif = null, bilinen = new Set();
-  const bag = () => o.bag(), acik = () => !!bag()?.emirHesabi && ['canli', 'koptu', 'baglaniyor', 'uyuyor'].includes(bag().durum), canli = () => !!bag()?.emirVar;
+  let secKat = 1; try { secKat = Math.max(1, Math.round(+localStorage.getItem('grafik.lot')) || 1); } catch { }
+  const bag = () => o.bag(), lotUst = () => bag().lotUst ?? 1, katlar = () => Math.min(secKat, lotUst()), acik = () => !!bag()?.emirHesabi && ['canli', 'koptu', 'baglaniyor', 'uyuyor'].includes(bag().durum), canli = () => !!bag()?.emirVar;
   const poz = () => bag()?.poz ?? [], ons = n => (n?.hacim ?? bag().hacim) / 100, giriste = y => y > 0 ? bag().ask : bag().bid, cikista = y => (y > 0 ? bag().bid : bag().ask) ?? bag().bid;
-  function taslak() { const g = tas.limit ? tas.giris : giriste(tas.yon) ?? 0; return { ...tas, tip: 'taslak', id: 'taslak', giris: g, stop: tas.stop ?? yuv(g - tas.yon * ILK), hedef: tas.hedef ?? null }; }
+  function taslak() { const g = tas.limit ? tas.giris : giriste(tas.yon) ?? 0; return { ...tas, tip: 'taslak', id: 'taslak', hacim: bag().hacim * katlar(), giris: g, stop: tas.stop ?? yuv(g - tas.yon * ILK), hedef: tas.hedef ?? null }; }
   function tasinmis(n) {                                                                  // sürüklenen ya da cevabı beklenen çizgi yeni yerinde görünsün; giriş taşınınca ötekiler de gelir
     const q = sur ?? gid; if (!q || q.id !== n.id || !q.ne) return n; if (q.ne !== 'giris') return { ...n, [q.ne]: q.p };
     const f = q.p - n.giris; return { ...n, giris: q.p, stop: n.stop && yuv(n.stop + f), hedef: n.hedef && yuv(n.hedef + f) };
@@ -65,17 +66,25 @@ globalThis.EmirEkrani = o => {
     Y.sort((a, b) => a.y - b.y); dene(Y, 1); if (Y.some(q => q.yy > Yuk - 16)) { kon.length = 0; for (const q of Y) q.y = Math.min(q.y, Yuk - 16); dene([...Y].reverse(), -1); }
     for (const q of Y) q.h.e.style.setProperty('--k', q.yy - q.c + 'px');
   }
+  function hesapYaz(P) {                                                                  // bakiye, açık işlemlerin anlık kâr zararı, bugün kapananların toplamı
+    const b = bag(), var2 = b.bakiye !== null && b.bakiye !== undefined, k = b.para === 'USD' ? ' $' : ' ' + b.para; $('eHesap').hidden = !var2; if (!var2) return;
+    const yaz = (e, v, isaret) => { e.textContent = (isaret ? v < 0 ? '−' : '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + k; e.className = isaret && Math.abs(v) >= .005 ? v < 0 ? 'eksi' : 'arti' : ''; }, A = P.filter(n => n.tip === 'poz');
+    yaz($('eBakiye'), b.bakiye); yaz($('eBugun'), b.bugun ?? 0, true); $('eAnlikKap').hidden = !A.length || b.para !== 'USD'; if (A.length) yaz($('eAnlik'), A.reduce((t, n) => t + anlik(n), 0), true);
+  }
   function cubuk() {
     const P = poz(), var1 = acik() && (P.length || (o.gorunur() && bag().bid)); cub.hidden = !var1; if (!var1) { tas = null; return; }
     const eT = $('eTur'); eT.textContent = bag().emirKisa ?? (bag().gercekHesap ? 'gerçek' : 'demo'); eT.classList.toggle('gercek', !!bag().gercekHesap || !!bag().emirKisa);
     $('eBos').hidden = !!tas || !o.gorunur(); $('eTas').hidden = !tas; $('eAcik').hidden = !P.length || !!tas; const kapali = !canli() || !!gid || bag().poz === null;
+    hesapYaz(P);
     if (P.length) {
       const n = P[0], A = P.filter(n => n.tip === 'poz'), b = P.length - A.length, tek = P.length === 1; $('eKapat').disabled = kapali; $('eKapat').textContent = Date.now() < emin ? 'Emin misin?' : !tek ? A.length ? 'Hepsini kapat' : 'Hepsini iptal et' : n.tip === 'poz' ? 'Kapat' : 'İptal et';
       const [bir, iki] = tek ? n.tip === 'poz' ? [dolar(anlik(n)), AD(n.yon) + ' açık · ' + lot(P) + ' lot'] : [f2(n.giris), AD(n.yon) + ' emri bekliyor'] : A.length ? [dolar(A.reduce((t, n) => t + anlik(n), 0)), A.length + ' işlem · ' + lot(A) + ' lot' + (b ? ' · ' + b + ' emir' : '')] : [b + ' emir', 'bekliyor'];
       $('eHal').firstElementChild.textContent = bir; $('eHal').lastElementChild.textContent = iki;
     }
     if (tas) {
-      const n = taslak(); $('ePiyasa').setAttribute('aria-pressed', !tas.limit); $('eLimit').setAttribute('aria-pressed', !!tas.limit); $('eBilgi').textContent = (bag().gercekHesap ? 'Gerçek' : 'Demo') + ' · 0.01 lot · stop ' + dolar(-Math.abs(n.giris - n.stop) * ons());
+      const n = taslak(); $('ePiyasa').setAttribute('aria-pressed', !tas.limit); $('eLimit').setAttribute('aria-pressed', !!tas.limit); const z = Math.abs(n.giris - n.stop) * ons(n), sec = lotUst() > 1, by = bag().para === 'USD' && bag().bakiye > 0 ? z / bag().bakiye * 100 : null;
+      $('eLot').hidden = !sec; $('eLotYazi').textContent = lot([n]) + ' lot'; $('eLotAz').disabled = kapali || katlar() <= 1; $('eLotCok').disabled = kapali || katlar() >= lotUst();
+      $('eBilgi').textContent = (bag().gercekHesap ? 'Gerçek' : 'Demo') + (sec ? '' : ' · 0.01 lot') + ' · stop ' + dolar(-z) + (by === null ? '' : ' · bakiyede −%' + (by < 10 ? by.toFixed(1) : Math.round(by)));
       const g = $('eGonder'); g.className = n.yon > 0 ? 'al' : 'sat'; g.disabled = kapali; g.textContent = gid ? 'Gönderiliyor' : tas.limit ? f2(n.giris) + ' olunca ' + (n.yon > 0 ? 'al' : 'sat') : (n.yon > 0 ? 'Al ' : 'Sat ') + f2(n.giris);
     } else { $('eSat').lastElementChild.textContent = f2(bag().bid ?? 0); $('eAl').lastElementChild.textContent = f2(bag().ask ?? bag().bid ?? 0); $('eSat').disabled = $('eAl').disabled = kapali; }
   }
@@ -92,6 +101,8 @@ globalThis.EmirEkrani = o => {
     if (toplu !== t || !t.kalan || (t.n < t.bek && !son)) return; toplu = null; topluAn = Date.now(); const k = t.kalan.length;
     haber((t.n ? t.n + ' işlem kapandı: ' + dolar(t.kar) : t.bek || k ? '' : 'Emirler iptal edildi') + (k ? (t.n ? '. ' : '') + k + ' tanesi kapanmadı: ' + t.kalan[0].hata.message : t.n < t.bek ? (t.n ? '. ' : '') + (t.bek - t.n) + ' kapanış henüz onaylanmadı, çizgisine bak' : ''));
   }
+  const lotSec = f => () => { secKat = Math.max(1, Math.min(lotUst(), katlar() + f)); try { localStorage.setItem('grafik.lot', secKat); } catch { } ciz(); };
+  $('eLotAz').onclick = lotSec(-1); $('eLotCok').onclick = lotSec(1);
   const basla = yon => () => { if (!canli()) return; tas = { yon, limit: false }; ciz(); };
   $('eAl').onclick = basla(1); $('eSat').onclick = basla(-1); $('eVaz').onclick = () => { tas = null; ciz(); };
   $('ePiyasa').onclick = () => { if (tas) { tas = { yon: tas.yon, limit: false }; ciz(); } }; $('eLimit').onclick = () => { if (tas && !tas.limit) { const n = taslak(); tas = { yon: n.yon, limit: true, giris: yuv(n.giris), stop: n.stop, hedef: n.hedef }; haber('Giriş çizgisini istediğin fiyata sürükle'); ciz(); } };
