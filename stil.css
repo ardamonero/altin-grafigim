@@ -53,8 +53,8 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9
 #baglanHata:empty{display:none}#baglanHata{color:var(--kirmizi)}
 #hesaplar{display:grid;gap:6px}#hesaplar button{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--cizgi);text-align:left}#hesaplar b{font-weight:550}#hesaplar small{font-size:14px;color:var(--soluk);font-variant-numeric:tabular-nums}#hesaplar button[aria-pressed=true]{border-color:var(--sec);background:var(--secZemin)}
 #emirCubuk{grid-area:emir;border-top:1px solid var(--cizgi);background:#fff;padding:5px 8px;font-variant-numeric:tabular-nums}
-#emirCubuk .al,#emirCubuk .sat{color:#fff;font-weight:600;background:var(--sec)}#emirCubuk .sat{background:#c62828}
-#eBos{display:flex;align-items:center;gap:8px}#eBos button{flex:1}#eBos small{color:var(--soluk);font-size:13px}#eBos small.gercek{color:#c62828;font-weight:600;text-align:center;line-height:1.15}
+#emirCubuk .al,#emirCubuk .sat{color:#fff;font-weight:600;background:var(--sec);white-space:nowrap}#emirCubuk .sat{background:#c62828}
+#eBos{display:flex;align-items:center;gap:8px}#eBos button{flex:1;padding:0 8px}#eBos b{font-weight:700}#eBos small{color:var(--soluk);font-size:13px}#eBos small.gercek{color:#c62828;font-weight:600;text-align:center;line-height:1.15}
 #eTas{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}#eTas .dilim button{min-height:38px}#eBilgi{font-size:14px;color:var(--soluk);text-align:right}#eLot:not([hidden])~#eBilgi{grid-column:1/-1;text-align:left}
 #eLot{display:flex;align-items:center;justify-content:flex-end;gap:4px}#eLot[hidden]{display:none}#eLot b{min-width:74px;text-align:center;font-weight:600}#eLot button{min-width:44px;min-height:40px;border:1px solid var(--cizgi);font-size:20px;line-height:1}
 #eHesap{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;font-size:13px;color:var(--soluk);padding:0 2px 5px}#eHesap[hidden],#eHesap [hidden]{display:none}#eHesap b{color:var(--ink);font-weight:600}#eHesap b.arti{color:#0a7d32}#eHesap b.eksi{color:#c62828}#eVaz{border:1px solid var(--cizgi)}
