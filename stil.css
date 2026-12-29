@@ -29,6 +29,7 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9
 #stil{position:absolute;z-index:5;top:64px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid var(--cizgi);border-radius:12px;box-shadow:0 4px 16px #0004;padding:4px;width:max-content;max-width:calc(100% - 16px)}
 #palet{display:grid;grid-template-columns:repeat(9,1fr)}#palet button{padding:0;min-width:36px;display:grid;place-items:center}#palet i{width:24px;height:24px;border-radius:50%}#palet button[aria-pressed=true] i{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--sec)}
 #hat{display:flex}#hat button{flex:1 1 auto;min-width:44px;padding:0 8px;font-size:14px}#hat i{display:block;width:20px;margin:auto;background:currentColor;border-radius:2px}#hat button[aria-pressed=true]{background:var(--secZemin);color:var(--sec);font-weight:600}
+#zil{padding:0 10px;margin-left:6px}#zil[aria-pressed=true]{background:var(--secZemin);color:var(--sec)}#zil[aria-pressed=true] svg{fill:currentColor}
 #sil{color:var(--kirmizi);font-weight:600}#bitti{color:var(--sec);font-weight:600}
 #sigdir,#sona{position:absolute;z-index:4;bottom:38px;background:#fff;border:1px solid var(--cizgi);box-shadow:0 2px 8px #0002}
 #sigdir{right:76px;font-size:14px}#sona{right:76px;width:44px;padding:0;place-items:center;display:grid}

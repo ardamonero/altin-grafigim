@@ -66,7 +66,7 @@
   const simdi = () => T ?? CAN?.t ?? S[5].t.at(-1) + 300;
   const goster = d => !d.gizli && DK[d.tf] >= DK[tf] && d.t < simdi();
   const say = (...a) => a.every(Number.isFinite);
-  const gecerli = d => DK[d.tf] && say(d.t, d.a) && (d.k === 'sil' ? Array.isArray(d.s) : d.k === 'kutu' || d.k === 'fib' ? say(d.u) : IKI[d.k] ? say(d.t2, d.p2) : POZ[d.k] ? say(d.s, d.h) : d.k === 'firca' ? Array.isArray(d.p) && say(...d.p) : ['qml', 'fl', 'isin'].includes(d.k));
+  const gecerli = d => DK[d.tf] && say(d.t, d.a) && (d.k === 'sil' ? Array.isArray(d.s) : d.k === 'zil' ? say(d.u) && typeof d.h === 'string' : d.k === 'kutu' || d.k === 'fib' ? say(d.u) : IKI[d.k] ? say(d.t2, d.p2) : POZ[d.k] ? say(d.s, d.h) : d.k === 'firca' ? Array.isArray(d.p) && say(...d.p) : ['qml', 'fl', 'isin'].includes(d.k));
 
   function mumlar(tek) {
     const eski = n, son = Math.max(0, gorunen - 1); n = kapali(tf); kis = kismi(tf, n);
@@ -118,7 +118,7 @@
   const KAC = { 15: 5, 5: 5, 1: 3 };                             // her yönde en yakın kaç taze bölge
   const silinen = () => new Set(D.flatMap(d => d.k === 'sil' ? d.s : []));
   function bolgeler() {
-    oto = []; const sil = silinen();
+    oto = []; const sil = silinen(), zl = new Set(D.flatMap(d => d.k === 'zil' ? d.h : []));
     for (const x of [15, 5, 1]) if (ayar.bol[x] && DK[x] >= DK[tf]) {
       const B = S[x], k = kapali(x), bas = Math.max(0, Math.floor((k - 6000) / 2000) * 2000); let im = k * 7 + bas; for (let i = bas; i < k; i++) im += (B.h[i] + 2 * B.l[i] + 3 * B.c[i] + 5 * B.o[i]) * (1 + i % 7);
       if (otoB[x]?.im !== im) {
@@ -126,7 +126,8 @@
         otoB[x] = { im, m, R: Bolge.coz(P, m, M.atr(P)).filter(z => z.bit >= m).map(z => ({ ...z, id: 'oto' + x + '_' + P.t[z.i] + (z.y > 0 ? 't' : 'a'), tf: x, t: P.t[z.i], td: P.t[z.deg] })) };
       }
       const el = D.filter(d => d.k === 'kutu' && d.tf === x && goster(d));      // aynı kutuyu sen çizdiysen seninki kalır
-      oto.push(...Bolge.sec(otoB[x].R.filter(z => !sil.has(z.id)), otoB[x].m, KAC[x]).filter(z => !el.some(d => Math.abs(d.t - z.t) <= 2 * DK[x] && Math.min(d.u, z.u) - Math.max(d.a, z.a) >= .5 * Math.min(d.u - d.a, z.u - z.a))).map(z => { const kes = temas(z, x, k); return { ...z, kes, geldi: kes !== null }; }));
+      const R = otoB[x].R.filter(z => !sil.has(z.id)), Y = Bolge.sec(R, otoB[x].m, KAC[x]); Y.push(...R.filter(z => zl.has(z.id) && !Y.includes(z)));      // zil konan bölge uzakta kalsa da görünür
+      oto.push(...Y.filter(z => !el.some(d => Math.abs(d.t - z.t) <= 2 * DK[x] && Math.min(d.u, z.u) - Math.max(d.a, z.a) >= .5 * Math.min(d.u - d.a, z.u - z.a))).map(z => { const kes = temas(z, x, k); return { ...z, kes, geldi: kes !== null }; }));
     }
   }
   /* bölge fiyat değene kadar sağa uzar, değdiği mumda biter. Değen mumu ekrandaki dilimde arar, oluşan mum da sayılır: 15'lik mumun kapanması beklenmez */
@@ -140,7 +141,7 @@
   const cihaz = () => { let c = oku('cihaz', null); if (!c) yaz('cihaz', c = 'sil_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)); return c; };
   function bolgeSil(id) {                                        // her cihaz yalnız kendi kaydına yazar, ekranda hepsinin toplamı sayılır: iki cihaz birbirini ezmez
     const c = cihaz(), e = D.find(d => d.id === c); sec(null);
-    kaydet([...D.filter(d => d !== e), { id: c, k: 'sil', tf: 15, t: 0, a: 0, gizli: 1, s: [...(e?.s ?? []), id].slice(-800) }]); haber('Bölge silindi. Üstteki okla geri alabilirsin');
+    kaydet([...D.filter(d => d !== e && !(d.k === 'zil' && d.h === id)), { id: c, k: 'sil', tf: 15, t: 0, a: 0, gizli: 1, s: [...(e?.s ?? []), id].slice(-800) }]); haber('Bölge silindi. Üstteki okla geri alabilirsin');
   }
   /* ---------- 15 dk son swing ve içindeki son hareket: ikisi de 15 dk mumlarından, 1/5/15 dk'da aynı; yalnız kapanan mumla değişir ---------- */
   function swingBul(dk, kucuk, es) {
@@ -287,7 +288,7 @@
       }
       if (d.id === secili) for (const t of tutamaklar(d)) { c.beginPath(); c.arc(t.x, t.y, 7, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2.4; c.strokeStyle = '#0b57d0'; c.stroke(); }
     }
-    const dolu = mumYazilari(c); kucukYazi(c, dolu); emirler?.ciz();
+    zilCiz(c); const dolu = mumYazilari(c); kucukYazi(c, dolu); emirler?.ciz();
     if (aday && !IKI[aday.k] && aday.k !== 'firca') { const x = X(yer(aday.t)); c.strokeStyle = 'rgba(11,87,208,.55)'; c.lineWidth = 1.2; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, Yuk); c.stroke(); c.setLineDash([]); if (aday.k === 'geri') { c.fillStyle = 'rgba(255,255,255,.72)'; c.fillRect(x + ara / 2, 0, W, Yuk); } }
   }
   /* kendi çizdiği bölge: düz ince kenar (elle çizilen noktalı ve orta çizgili). Yazısı yok, dilimi renginden belli; dokununca adı üstte çıkar */
@@ -297,6 +298,15 @@
       const x = X(yer(z.t)) - ara / 2, y1 = PY(z.u), y2 = PY(z.a), s = z.id === secili, sg = otoSag(z); if (x > W || sg < 0 || y2 < 0 || y1 > Yuk) continue;
       if (s) { c.fillStyle = 'rgba(11,87,208,.10)'; c.fillRect(x, y1, sg - x, Math.max(1, y2 - y1)); }
       c.globalAlpha = s ? 1 : z.geldi ? .6 : .9; c.strokeStyle = s ? '#0b57d0' : DILIM[z.tf]; c.lineWidth = s ? 2 : 1; c.strokeRect(x, y1, sg - x, Math.max(1, y2 - y1)); c.globalAlpha = 1;
+    }
+  }
+  const zilYolu = new Path2D('M6 16v-5a6 6 0 0 1 12 0v5l1.6 2H4.4zM10 21h4');
+  function zilCiz(c) {                                           // zil konan yerin sağ ucunda küçük zil
+    for (const q of D) if (q.k === 'zil') {
+      const z = oto.find(z => z.id === q.h), d = z ? null : D.find(d => d.id === q.h); if (!z && !(d && goster(d))) continue;
+      const kt = z ? [Math.min(otoSag(z), W), PY(z.u), PY(z.a)] : d.k === 'kutu' ? (s => [Math.min(s.x2, W), s.y1, s.y2])(kutuYer(d)) : d.k === 'dkutu' ? (s => [Math.min(s[1], W), s[2], s[3]])(dyer(d)) : [W, PY(d.a), PY(d.a)];
+      const x = kt[0] - 22, y = kt[2] - kt[1] >= 22 ? kt[1] + 3 : kt[1] === kt[2] ? kt[1] + 4 : kt[1] - 19; if (x < 0 || y < -20 || y > Yuk) continue;
+      c.save(); c.translate(x, y); c.scale(.7, .7); c.lineJoin = c.lineCap = 'round'; c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 6; c.stroke(zilYolu); c.fillStyle = c.strokeStyle = '#14161a'; c.lineWidth = 2; c.fill(zilYolu); c.stroke(zilYolu); c.restore();
     }
   }
   const olcuYazi = d => { const f = d.p2 - d.a; return dolar(f) + ' · ' + Math.round(Math.abs(f) * 100) + ' puan'; };
@@ -339,7 +349,22 @@
   };
 
   /* ---------- çizim listesi ---------- */
+  /* zil: fiyat gelince telefona bildirim. Kaydı D'de gizli durur, fiyatı bilgisayardaki köprü bekler, çalınca kaydı siler. y: 1 fiyat yukarıda, -1 aşağıda */
+  const ZIL = { kutu: 'kutuna', dkutu: 'elle kutuna', qml: 'QML’ine', fl: 'flag limitine', isin: 'yatay çizgine' }, zili = id => D.find(d => d.k === 'zil' && d.h === id);
+  const zilYer = d => { const p = d.u ?? (d.k === 'dkutu' ? d.p2 : d.a); return { a: Math.min(d.a, p), u: Math.max(d.a, p) }; }, simdiki = () => (mt5mi() && bag.bid) || (T === null && adet() ? mumu(adet() - 1).c : null);
+  function zilDuz(L) {
+    if (!L.some(d => d.k === 'zil')) return L; const M = new Map(L.map(d => [d.id, d])), f = simdiki();
+    return L.flatMap(q => { if (q.k !== 'zil' || q.h.startsWith('oto')) return [q]; const d = M.get(q.h); if (!d || d.gizli) return []; const y = zilYer(d); return y.a === q.a && y.u === q.u ? [q] : [{ ...q, ...y, y: f > y.u ? 1 : f && f < y.a ? -1 : q.y }]; });
+  }
+  function zilBas() {
+    const id = secili, e = zili(id), z = oto.find(z => z.id === id), d = z ?? D.find(d => d.id === id); if (!d) return; if (e) { kaydet(D.filter(q => q !== e)); return haber('Zil kaldırıldı'); }
+    const y = zilYer(d), f = simdiki(); if (!(bag.surum >= 4)) return haber('Zil için bilgisayardaki köprünün yeni sürümü gerekir'); if (!f) return haber('Şu an fiyat yok');
+    if (z ? z.geldi : f >= y.a && f <= y.u) return haber('Fiyat buraya zaten geldi'); if (D.filter(q => q.k === 'zil').length >= 20) return haber('En çok 20 zil kurulabilir. Birini kaldır');
+    kaydet([...D, { id: 'zil_' + id, k: 'zil', tf: d.tf, t: 0, ...y, y: f > y.u ? 1 : -1, ad: d.tf + ' dk ' + (z ? (z.y > 0 ? 'talep' : 'arz') + ' bölgene' : ZIL[d.k]), h: id, gizli: 1 }]);
+    haber(bag.bildirim ? 'Zil kuruldu. Fiyat gelince telefonuna bildirim gelir' : 'Zil kuruldu ama MT5’te bildirimler kapalı');
+  }
   function kaydet(yeni, iz = true) {
+    yeni = zilDuz(yeni);
     if (iz) { gecmis.push(JSON.stringify(D)); if (gecmis.length > 60) gecmis.shift(); ileri = []; }
     const e = new Map(D.map(d => [d.id, JSON.stringify(d)])), y = new Set(yeni.map(d => d.id));
     for (const d of yeni) if (e.get(d.id) !== JSON.stringify(d)) gonder(d.id, d);
@@ -368,8 +393,9 @@
     if (P || aday) { setTimeout(() => esAl(L), 300); return; }                           // parmak çizimin üstündeyken karışma
     const G = new Map(); for (const r of L) { const z = Z[r.id] ?? 0; if (r.z < z) { esB.add(r.id); continue; } esB.delete(r.id); if (r.z === z) continue; const v = r.v && { ...r.v, id: r.id }; if (v && !gecerli(v)) continue; Z[r.id] = r.z; G.set(r.id, v); }
     if (G.size) {
+      const cal = D.find(q => q.k === 'zil' && G.get(q.id) === null && bag?.bid && (q.y > 0 ? bag.bid <= q.u + .5 : bag.bid >= q.a - .5));
       const isle = E => { const M = new Map(E.map(d => [d.id, d])); for (const [id, v] of G) if (v) M.set(id, v); else M.delete(id); return [...M.values()]; }, gec = q => JSON.stringify(isle(JSON.parse(q)));
-      D = isle(D); gecmis = gecmis.map(gec); ileri = ileri.map(gec); yaz('cizim', D); if (secili && !varMi(secili)) sec(null); hesap(); cubuk(); yenile();
+      D = isle(D); gecmis = gecmis.map(gec); ileri = ileri.map(gec); yaz('cizim', D); if (secili && !varMi(secili)) sec(null); hesap(); cubuk(); yenile(); if (cal) haber('Zil: fiyat ' + cal.ad + ' geldi');
     }
     esYaz(); if (esB.size) { clearTimeout(esZ); esZ = setTimeout(esGonder, 250); }
   }
@@ -395,6 +421,7 @@
   const ADI = { kutu: 'kutu', dkutu: 'elle kutu', qml: 'QML', fl: 'magic line', fib: 'fibo', trend: 'trend çizgisi', isin: 'yatay çizgi', olcu: 'ölçü', firca: 'fırça', long: 'long', short: 'short' };
   function sec(id) { if (id !== secili) $('stil').hidden = true; secili = id; cubuk(); yenile(); }
   function cubuk() {
+    { const q = oto.find(z => z.id === secili) ?? D.find(d => d.id === secili); $('zil').hidden = !(q && (q.y !== undefined || ZIL[q.k]) && T === null && esVar()); $('zil').setAttribute('aria-pressed', !!zili(secili)); }
     const z = oto.find(z => z.id === secili); if (z) { $('secim').hidden = false; $('stil').hidden = $('basla').hidden = $('renkAc').hidden = true; $('secim').firstElementChild.textContent = z.tf + ' dk ' + (z.y > 0 ? 'talep' : 'arz'); return; }
     const d = D.find(d => d.id === secili), r = d && I.get(d.id); $('secim').hidden = !d; if (!d) { $('stil').hidden = true; return; } bicim(d);
     $('secim').firstElementChild.textContent = d.tf + ' dk ' + ADI[d.k];
@@ -736,7 +763,7 @@
     if (!chart) bosEkran(kod === 'kapali' ? BOS() : kod === 'hata' ? metin : kod === 'uyuyor' ? metin + '. Bilgisayar ve MT5 açılınca kendiliğinden gelir.' : kod === 'koptu' ? metin + '. Yeniden denenecek.' : 'Mumlar geliyor', kapali);
     if (kod === 'canli') { setTimeout(canliTamamla, 800); if (m) setTimeout(esitle, 50); }
     const e = $('canli'); e.hidden = kod === 'kapali'; e.dataset.hal = durgun ? 'durgun' : kod; e.textContent = durgun ? 'piyasa kapalı' : { canli: 'canlı', baglaniyor: 'bağlanıyor', koptu: 'koptu', uyuyor: 'MT5 kapalı', hata: 'bağlanamadı' }[kod] ?? '';
-    sonMetin = metin; canliYaz(); if (kod === 'hata') haber(metin); emirler?.ciz(); if (chart && adet()) fiyatYaz(mumu(adet() - 1).c);
+    sonMetin = metin; canliYaz(); if (chart) cubuk(); if (kod === 'hata') haber(metin); emirler?.ciz(); if (chart && adet()) fiyatYaz(mumu(adet() - 1).c);
   }
   const BOS = () => oku('mt5', null)?.anahtar ? 'Canlı altın fiyatı kapalı.' : 'Canlı altın fiyatı için MT5 linkini aç ya da cTrader’a bağlan.';
   function mt5Hazirla() {                                                                // linkteki anahtar bu cihaza alınır, adres çubuğundan silinir
@@ -813,7 +840,7 @@
   }
   $('defterAc').onclick = () => { $('arac').classList.remove('acik'); defter(); $('defter').showModal(); }; $('defter').addEventListener('click', e => { if (e.target === $('defter')) $('defter').close(); });
   $('cizimAc').onclick = () => $('arac').classList.toggle('acik'); addEventListener('pointerdown', e => { if (!e.target.closest('#arac')) $('arac').classList.remove('acik'); });
-  $('sil').onclick = () => { const id = secili; if (oto.some(z => z.id === id)) return bolgeSil(id); kaydet(cikar(d => d.id === id)); haber('Silindi. Üstteki okla geri alabilirsin'); }; $('bitti').onclick = () => sec(null);
+  $('sil').onclick = () => { const id = secili; if (oto.some(z => z.id === id)) return bolgeSil(id); kaydet(cikar(d => d.id === id)); haber('Silindi. Üstteki okla geri alabilirsin'); }; $('bitti').onclick = () => sec(null); $('zil').onclick = zilBas;
   $('palet').replaceChildren(...PAL.map(([r, ad]) => { const b = document.createElement('button'), i = document.createElement('i'); b.dataset.rn = r; b.setAttribute('aria-label', ad); i.style.background = r; b.append(i); b.onclick = () => tarz({ rn: r }); return b; }));
   $('renkAc').onclick = () => { $('stil').hidden = !$('stil').hidden; };
   for (const b of document.querySelectorAll('[data-kal]')) b.onclick = () => tarz({ kal: +b.dataset.kal });

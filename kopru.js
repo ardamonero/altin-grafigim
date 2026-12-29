@@ -90,7 +90,7 @@ globalThis.Kopru = (() => {
       const a = new Uint8Array(await sub().decrypt({ name: 'AES-CTR', counter: birlestir(g.slice(0, 12), dort(0)), length: 32 }, this.aes, g.slice(12))), d = bak(a), zaman = Number(d.getBigInt64(1));
       if (a[0] === 83) {                                                                    // selama cevap: MT5 açık
         if (d.getUint32(9) !== this.selamNo) return; this.selamNo = null; this.fark = zaman - Date.now(); this.sonZaman = Math.max(this.sonZaman, zaman - 60000); if (this.emirZaman > zaman + 5000) this.emirZaman = 0; this.sonGelen = Date.now(); this.hat = h;
-        this.surum = a[14]; const [sembol, broker, otu] = coz.decode(a.slice(15)).split('\n'); if (otu !== this.oturum) { this.oturum = otu; this.emirSifirla(); if (this.eh && otu) this.islemOku(); } const id = broker + '/' + sembol; if (this.secili?.id !== id) { this.secili = { id, sembol, broker }; this.on.kaynak?.(this.secili); if (this.durum === 'canli') this.durum = 'baglaniyor'; }
+        this.surum = a[14]; const [sembol, broker, otu, bil] = coz.decode(a.slice(15)).split('\n'); this.bildirim = bil === '1'; if (otu !== this.oturum) { this.oturum = otu; this.emirSifirla(); if (this.eh && otu) this.islemOku(); } const id = broker + '/' + sembol; if (this.secili?.id !== id) { this.secili = { id, sembol, broker }; this.on.kaynak?.(this.secili); if (this.durum === 'canli') this.durum = 'baglaniyor'; }
         if (this.durum !== 'canli' && !this.kuruyor) this.kur(); return;
       }
       if (!this.sonZaman) return;                                                           // selamlaşmadan gelen kayıt eski olabilir
