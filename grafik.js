@@ -136,7 +136,8 @@
     for (let i = alt(S[tf].t, t0 - 1); i < a; i++) { const m = mumu(i); if (m.l <= z.u && m.h >= z.a) return m.t; }
     return z.deg >= 0 ? z.td : null;
   }
-  const otoSag = z => z.kes === null ? W + 4 : X(kis && z.kes >= kis.t ? n : yer(z.kes)) + ara / 2;     // kutunun sağ kenarı
+  const PAY = { 5: 16, 1: 32 }, sagUc = (tf, x) => Math.max(W + 4 - (PAY[tf] ?? 0), x + ara * 2);      // taze kutunun sağ ucu: 15'lik kenara kadar, 5'lik ve 1'lik biraz önce biter ki arkadaki büyük kutu hep görünsün
+  const otoSag = z => z.kes === null ? sagUc(z.tf, X(yer(z.t)) - ara / 2) : X(kis && z.kes >= kis.t ? n : yer(z.kes)) + ara / 2;     // kutunun sağ kenarı
   const varMi = id => D.some(d => d.id === id && !d.gizli) || oto.some(z => z.id === id);
   const cihaz = () => { let c = oku('cihaz', null); if (!c) yaz('cihaz', c = 'sil_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)); return c; };
   function bolgeSil(id) {                                        // her cihaz yalnız kendi kaydına yazar, ekranda hepsinin toplamı sayılır: iki cihaz birbirini ezmez
@@ -184,13 +185,14 @@
   function altKatman(c) {
     olc();
     if (sw?.x) { const x = sw.x, x1 = Math.max(0, X(yer(x.t)) - ara / 2), y1 = PY(Math.max(x.bp, x.uc)), y2 = PY(Math.min(x.bp, x.uc)); if (x1 < W) { c.fillStyle = 'rgba(40,80,170,.055)'; c.fillRect(x1, y1, W - x1, y2 - y1); } }
+    const son = Math.min(W, X(adet() - 1) + ara / 2 + 10), BO = [];      // FVG son mumda biter, sağdaki boş alanda yalnız kutular kalır
     for (const g of bosN) {
-      const x = X(g.i) - ara / 2; if (x > W) continue;
-      for (const [p, q] of g.p) { const y = PY(q), b = Math.max(1, PY(p) - y); if (y > Yuk || y + b < 0) continue; c.fillStyle = 'rgba(220,38,38,.22)'; c.fillRect(Math.max(0, x), y, W, b); }
-      c.fillStyle = 'rgba(48,52,60,.52)';                         // dolan kısım koyu gri, dolduran mumda biter
-      for (const [p, q, k] of g.d) { const s2 = X(k); if (s2 < 0) continue; const y = PY(q), b = Math.max(1, PY(p) - y), s1 = Math.max(0, x); if (y > Yuk || y + b < 0) continue; c.fillRect(s1, y, s2 - s1, b); }
+      const x = Math.max(0, X(g.i) - ara / 2); if (x > W) continue;
+      for (const [p, q] of g.p) { const y = PY(q), b = Math.max(1, PY(p) - y); if (y > Yuk || y + b < 0 || son < x) continue; BO.push([x, y, son - x, b]); c.fillStyle = 'rgba(220,38,38,.13)'; c.fillRect(x, y, son - x, b); }
+      c.fillStyle = 'rgba(48,52,60,.15)';                         // dolan kısım gri, dolduran mumda biter
+      for (const [p, q, k] of g.d) { const s2 = X(k); if (s2 < 0) continue; const y = PY(q), b = Math.max(1, PY(p) - y); if (y > Yuk || y + b < 0) continue; c.fillRect(x, y, s2 - x, b); }
     }
-    for (const z of oto) { const x = Math.max(0, X(yer(z.t)) - ara / 2), y = PY(z.u), b = Math.max(1, PY(z.a) - y), sg = otoSag(z); if (x > W || sg < 0 || y > Yuk || y + b < 0) continue; c.fillStyle = DILIM[z.tf] + (z.geldi ? '18' : '2b'); c.fillRect(x, y, sg - x, b); }
+    kutular(c, BO);
     for (const d of liste()) if (POZ[d.k]) {
       const s = pozYer(d); if (s.x2 < 0 || s.x1 > W) continue;
       c.globalAlpha = s.r?.hal === 'iptal' ? .35 : 1;
@@ -199,16 +201,28 @@
     } else if (d.k === 'olcu') {
       const a = XT(d.t), b = XT(d.t2), y1 = PY(d.a), y2 = PY(d.p2), g = Math.max(34, Math.abs(b - a));
       c.fillStyle = rk(d) + '1a'; c.fillRect(Math.min(a, b === a ? a - 17 : b), Math.min(y1, y2), g, Math.abs(y2 - y1));
-    } else if (d.k === 'kutu') {
-      const s = kutuYer(d); if (s.x2 < 0 || s.x1 > W) continue;
-      c.fillStyle = rk(d) + (s.bitti ? '1c' : '38'); c.fillRect(s.x1, s.y1, s.x2 - s.x1, s.y2 - s.y1);
-    } else if (d.k === 'dkutu') { const [x1, x2, y1, y2] = dyer(d); if (x2 < 0 || x1 > W) continue; c.fillStyle = rk(d) + '26'; c.fillRect(x1, y1, x2 - x1, y2 - y1); }
+    }
+  }
+  /* bütün kutular çerçevesiz ve opak: üst üste gelince renkler karışmaz. Uzun kutu altta, kısa kutu onun önünde; aynı boydaysa büyük dilim önde. Aralarında 1 piksel beyaz boşluk kalır */
+  const GUC = { '#f5b800': .48, '#9124d6': .32 }, ton = (r, a) => '#' + [1, 3, 5].map(i => Math.round(255 + (parseInt(r.slice(i, i + 2), 16) - 255) * a).toString(16).padStart(2, '0')).join('');
+  function kutular(c, BO) {
+    const R = [], ekle = (x1, x2, y1, y2, r, solgun, tf, koyu = 1) => { if (x2 >= 0 && x1 <= W && y2 >= 0 && y1 <= Yuk) R.push({ x1: Math.max(-2, x1), x2, y1, b: Math.max(2, y2 - y1), r, guc: Math.min(.8, (GUC[r] ?? .42) * (solgun ? .45 : koyu)), tf }); };
+    for (const z of oto) ekle(X(yer(z.t)) - ara / 2, otoSag(z), PY(z.u), PY(z.a), DILIM[z.tf], z.geldi, z.tf);
+    for (const d of liste()) if (d.k === 'kutu') { const s = kutuYer(d); ekle(s.x1, s.x2, s.y1, s.y2, rk(d), s.bitti, d.tf); } else if (d.k === 'dkutu') { const [x1, x2, y1, y2] = dyer(d); ekle(x1, x2, y1, y2, rk(d), false, 0, 1.45); }
+    R.sort((p, q) => q.b - p.b || p.tf - q.tf);
+    for (const k of R) { const g = k.x2 - k.x1; c.fillStyle = '#fff'; c.fillRect(k.x1 - 1, k.y1 - 1, g + 2, k.b + 2); c.fillStyle = ton(k.r, k.guc); c.fillRect(k.x1, k.y1, g, k.b); }
+    if (!R.length || !BO.length) return;                          // kutunun içinde kalan dolmamış boşluk: rengi bozmasın diye ince kırmızı tarama
+    c.save(); c.beginPath(); for (const k of R) c.rect(k.x1, k.y1, k.x2 - k.x1, k.b); c.clip(); c.strokeStyle = 'rgba(200,30,30,.3)'; c.lineWidth = 1;
+    for (const [x, y, g, b] of BO) if (R.some(k => k.y1 < y + b && k.y1 + k.b > y && k.x2 > x && k.x1 < x + g)) {
+      c.save(); c.beginPath(); c.rect(x, y, g, b); c.clip(); c.beginPath(); for (let i = Math.floor((x - y - b) / 12) * 12; i < x + g - y; i += 12) { c.moveTo(i + y + b, y); c.lineTo(i + y, y + b); } c.stroke(); c.restore();
+    }
+    c.restore();
   }
   const liste = () => { const a = D.filter(goster); return aday && aday.k !== 'geri' ? [...a, aday] : a; };
   const dyer = d => { const a = XT(d.t), b = XT(d.t2), y = PY(d.a), z = PY(d.p2); return [Math.min(a, b), Math.max(a, b), Math.min(y, z), Math.max(y, z)]; };     // elle kutu: sol, sağ, üst, alt
   function kutuYer(d) {
     const k = K.find(k => k.id === d.id), bit = k && k.bit < n ? k.bit : null;
-    return { x1: X(yer(d.t)) - ara / 2, x2: bit !== null ? X(bit) + ara / 2 : W, y1: PY(d.u), y2: PY(d.a), bitti: bit !== null, k };
+    return { x1: X(yer(d.t)) - ara / 2, x2: bit !== null ? X(bit) + ara / 2 : sagUc(d.tf, X(yer(d.t)) - ara / 2), y1: PY(d.u), y2: PY(d.a), bitti: bit !== null, k };
   }
   function yazi(c, s, x, y, renk, font) { c.font = font; c.lineWidth = 3.5; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeText(s, x, y); c.fillStyle = renk; c.fillText(s, x, y); }
   let emirler = null;                                          // Al/Sat çubuğu ve işlem çizgileri (emir.js)
@@ -252,14 +266,12 @@
       const sec = d.id === secili || d === aday;
       if (d.k === 'kutu') {
         const s = kutuYer(d); if (s.x2 < 0 || s.x1 > W) continue;
-        c.globalAlpha = s.bitti && !sec ? .55 : 1; c.strokeStyle = sec ? '#0b57d0' : rk(d); c.lineWidth = sec ? 1.6 : 1.3;
-        c.setLineDash([2, 3]); c.strokeRect(s.x1, s.y1, s.x2 - s.x1 + (s.bitti ? 0 : 4), s.y2 - s.y1);
-        c.setLineDash([7, 5]); c.beginPath(); c.moveTo(s.x1, (s.y1 + s.y2) / 2); c.lineTo(s.x2, (s.y1 + s.y2) / 2); c.stroke(); c.setLineDash([]);
+        c.globalAlpha = s.bitti && !sec ? .55 : 1; if (sec) { c.strokeStyle = '#0b57d0'; c.lineWidth = 1.8; c.strokeRect(s.x1, s.y1, s.x2 - s.x1, s.y2 - s.y1); }      // çerçeve yalnız seçiliyken
         const hal = !s.k ? '' : s.k.son === 'kullanildi' ? ' · kullanıldı' : s.k.son === 'kirildi' ? ' · kırıldı' : s.k.deg ? ' · fiyat geldi' : s.k.yon ? ' · taze' : '';
         c.textAlign = 'left'; yazi(c, d.tf + ' dk' + hal, Math.max(s.x1, 0) + 6, s.y1 - 9 < 12 ? s.y2 + 10 : s.y1 - 9, sec ? '#0b57d0' : yr(d), '600 13px ' + FT); c.globalAlpha = 1;
       } else if (d.k === 'dkutu') {
         const [x1, x2, y1, y2] = dyer(d); if (x2 < 0 || x1 > W) continue;
-        c.strokeStyle = rk(d); c.lineWidth = sec ? 2.2 : 1.4; c.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        if (sec) { c.strokeStyle = '#0b57d0'; c.lineWidth = 1.8; c.strokeRect(x1, y1, x2 - x1, y2 - y1); }
       } else if (d.k === 'fib') {
         const x = X(yer(d.t)) - ara / 2, b = Math.max(150, ara * 14); if (x > W || x + b < 0) continue;
         c.strokeStyle = rk(d); c.textAlign = 'left';
@@ -291,14 +303,11 @@
     zilCiz(c); const dolu = mumYazilari(c); kucukYazi(c, dolu); emirler?.ciz();
     if (aday && !IKI[aday.k] && aday.k !== 'firca') { const x = X(yer(aday.t)); c.strokeStyle = 'rgba(11,87,208,.55)'; c.lineWidth = 1.2; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, Yuk); c.stroke(); c.setLineDash([]); if (aday.k === 'geri') { c.fillStyle = 'rgba(255,255,255,.72)'; c.fillRect(x + ara / 2, 0, W, Yuk); } }
   }
-  /* kendi çizdiği bölge: düz ince kenar (elle çizilen noktalı ve orta çizgili). Yazısı yok, dilimi renginden belli; dokununca adı üstte çıkar */
+  /* kendi çizdiği bölgenin çerçevesi yok; dokununca mavi çerçeve ve üstte adı çıkar */
   function otoCiz(c) {
-    c.setLineDash([]);
-    for (const z of [...oto].sort((a, b) => (a.id === secili) - (b.id === secili))) {
-      const x = X(yer(z.t)) - ara / 2, y1 = PY(z.u), y2 = PY(z.a), s = z.id === secili, sg = otoSag(z); if (x > W || sg < 0 || y2 < 0 || y1 > Yuk) continue;
-      if (s) { c.fillStyle = 'rgba(11,87,208,.10)'; c.fillRect(x, y1, sg - x, Math.max(1, y2 - y1)); }
-      c.globalAlpha = s ? 1 : z.geldi ? .6 : .9; c.strokeStyle = s ? '#0b57d0' : DILIM[z.tf]; c.lineWidth = s ? 2 : 1; c.strokeRect(x, y1, sg - x, Math.max(1, y2 - y1)); c.globalAlpha = 1;
-    }
+    c.setLineDash([]); const z = oto.find(z => z.id === secili); if (!z) return;
+    const x = X(yer(z.t)) - ara / 2, y1 = PY(z.u), y2 = PY(z.a), sg = otoSag(z); if (x > W || sg < 0 || y2 < 0 || y1 > Yuk) return;
+    c.strokeStyle = '#0b57d0'; c.lineWidth = 2; c.strokeRect(x, y1, sg - x, Math.max(1, y2 - y1));
   }
   const zilYolu = new Path2D('M6 16v-5a6 6 0 0 1 12 0v5l1.6 2H4.4zM10 21h4');
   function zilCiz(c) {                                           // zil konan yerin sağ ucunda küçük zil
