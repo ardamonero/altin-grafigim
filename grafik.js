@@ -274,8 +274,8 @@
         if (sec) { c.strokeStyle = '#0b57d0'; c.lineWidth = 1.8; c.strokeRect(x1, y1, x2 - x1, y2 - y1); }
       } else if (d.k === 'fib') {
         const x = X(yer(d.t)) - ara / 2, b = Math.max(150, ara * 14); if (x > W || x + b < 0) continue;
-        c.strokeStyle = rk(d); c.textAlign = 'left';
-        for (const [o, s] of [[0, '0'], [.5, '0.5'], [1, '1']]) { const y = PY(d.u + (d.a - d.u) * o); c.lineWidth = o === .5 ? 2 : 1.2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + b, y); c.stroke(); yazi(c, s, x + b + 5, y, rk(d), '600 13px ' + FT); }
+        c.textAlign = 'left';
+        for (const [o, s] of [[0, '0'], [.5, '0.5'], [1, '1']]) { const y = PY(d.u + (d.a - d.u) * o); c.strokeStyle = rk(d); c.lineWidth = o === .5 ? 2 : 1.2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + b, y); c.stroke(); yazi(c, s, x + b + 5, y, rk(d), '600 13px ' + FT); }
       } else if (d.k === 'firca') {
         c.strokeStyle = rk(d); c.lineWidth = (d.kal ?? 2.6) + (sec ? 1.4 : 0); c.lineJoin = c.lineCap = 'round'; c.beginPath();
         for (let j = 0; j < d.p.length; j += 2) c[j ? 'lineTo' : 'moveTo'](XT(d.p[j]), PY(d.p[j + 1])); c.stroke(); c.lineCap = 'butt';
