@@ -76,9 +76,11 @@
     const m = mumu(adet() - 1);
     fiyatYaz(m.c);
   }
+  /* canlı alış fiyatı (ask): mumlar satış fiyatıyla (bid) çizilir, Satış işlemi ise alış fiyatından kapanır. Geri sararken ve borsa kapalıyken yok */
+  const alis = () => T === null && bag?.durum === 'canli' && bag.piyasa !== false && bag.bid > 0 && bag.ask >= bag.bid ? bag.ask : null;
   function fiyatYaz(c) {                                                                 // üstte fiyat, saat ve canlıyken spread (alış - satış)
-    const [f, z, s] = $('fiyat').children, fark = T === null && bag?.durum === 'canli' && bag.piyasa !== false && bag.ask > 0 && bag.bid > 0 ? bag.ask - bag.bid : null;
-    f.textContent = f2(c); z.textContent = ' · ' + tam(T ?? simdi()); s.textContent = fark === null || fark < 0 ? '' : ' · spread ' + fark.toFixed(2); $('fiyat').classList.toggle('var', !!s.textContent);
+    const [f, z, s] = $('fiyat').children, as = alis(), fark = as === null ? null : as - bag.bid;
+    f.textContent = f2(c); z.textContent = ' · ' + tam(T ?? simdi()); s.textContent = fark === null ? '' : ' · spread ' + fark.toFixed(2); $('fiyat').classList.toggle('var', !!s.textContent);
   }
   /* ---------- parasız işlem: 0.01 lot = 1 ons, fiyat 1 dolar oynarsa 1 dolar ---------- */
   function islem(d) {
@@ -230,6 +232,7 @@
 
   function ustKatman(c) {
     olc(); c.textBaseline = 'middle';
+    const as = alis(), ya = as === null ? -1 : PY(as); if (ya > 0 && ya < Yuk) { c.strokeStyle = 'rgba(11,87,208,.75)'; c.lineWidth = 1; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(0, Math.round(ya) + .5); c.lineTo(W, Math.round(ya) + .5); c.stroke(); c.setLineDash([]); }
     if (sw?.x) {
       const x = sw.x, x1 = Math.max(0, X(yer(x.t)) - ara / 2), yb = PY(x.bp), yu = PY(x.uc);
       if (x1 < W) {
@@ -353,7 +356,8 @@
       { zOrder: () => 'bottom', renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => altKatman(s.context)) }) },
       { zOrder: () => 'top', renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => ustKatman(s.context)) }) }],
     priceAxisViews: () => { const d = aday && aday.k !== 'geri' ? aday : D.find(d => d.id === secili) ?? oto.find(z => z.id === secili); const L = !d ? [] : [d.a, d.u, d.p2, d.s, d.h].filter(p => p !== undefined).map(p => ({ coordinate: () => PY(p), text: () => f2(p), textColor: () => '#fff', backColor: () => '#0b57d0', visible: () => true, tickVisible: () => true }));
-      const y = kalanS === null || !gorunen ? null : sayacYeri(); if (y !== null) L.push({ coordinate: () => y, text: () => sayacYaz(kalanS), textColor: () => '#fff', backColor: () => '#5c6370', visible: () => true, tickVisible: () => false }); return L;
+      const y = kalanS === null || !gorunen ? null : sayacYeri(); if (y !== null) L.push({ coordinate: () => y, text: () => sayacYaz(kalanS), textColor: () => '#fff', backColor: () => '#5c6370', visible: () => true, tickVisible: () => false });
+      const as = alis(); if (as !== null && gorunen) { const ya = PY(as), yb = PY(mumu(adet() - 1).c), ust = yb < 0 || yb > Yuk ? ya : Math.min(ya, (y !== null && y < yb ? y : yb) - 18); if (ya > 0 && ya < Yuk && ust > 8) L.push({ coordinate: () => ust, text: () => f2(as), textColor: () => '#0b57d0', backColor: () => '#dbe7ff', visible: () => true, tickVisible: () => false }); } return L;
     }
   };
 
