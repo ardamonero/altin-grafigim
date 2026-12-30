@@ -95,6 +95,7 @@ globalThis.Kopru = (() => {
       }
       if (!this.sonZaman) return;                                                           // selamlaşmadan gelen kayıt eski olabilir
       if (a[0] === 84) return this.emirGeldi(JSON.parse(coz.decode(a.slice(9))), zaman);
+      if (a[0] === 72) { this.haberSor(1200000); this.on.haber?.(JSON.parse(coz.decode(a.slice(9)))); return; }      // önemli haberler: [UTC saniye, ad]
       if (a[0] === 67) {                                                                    // çizimler: kim 0 ise bir cihaz değiştirmiş, değilse istenen liste
         const kim = d.getUint32(9), once = d.getUint32(15), say = d.getUint32(19); this.sonGelen = Date.now(); if (!kim) { if (once === this.cizimNo) this.cizimNo = say; if (a.length > 23) this.on.cizim?.(kayOku(await sis(a.slice(23)))); return; }
         const b = this.bek.get(kim); if (!b) return; b.say = say; b.L[a[13]] = a.slice(23); if (Object.keys(b.L).length === a[14]) b.ok(birlestir(...Array.from({ length: a[14] }, (_, i) => b.L[i]))); else b.uzat(); return;
@@ -111,11 +112,12 @@ globalThis.Kopru = (() => {
       if (o && m.t !== this.sonM) this.on.tik({ t: msc / 1000, bid: this.bid, mum: o }); this.on.tik({ t: msc / 1000, bid: this.bid, mum: m }); this.sonM = m.t;
       if (bosluk && !this.kuruyor) this.kur();                                               // arada dakika kaçmış: listeyi tazele
     }
+    haberSor(ms = 0) { clearTimeout(this.haberZ); if (this.kapat || !(this.surum >= 5)) return; this.haberZ = setTimeout(() => { if (this.kapat) return; if (this.durum === 'canli') this.yolla(new Uint8Array([72]), this.hat?.acik ? this.hat : undefined).catch(() => { }); this.haberSor(ms ? 15000 : 8000); }, ms); }
     async kur() {
       this.kuruyor = true;
       try {
         const [b5, b1] = await Promise.all([this.iste(5, 0, 1500), this.iste(1, 0, 3000)]); if (this.kapat) return; if (!b1.length || !b5.length) throw Error('mum yok');
-        this.sonM = b1.at(-1).t; this.on.gecmis(5, b5); this.on.gecmis(1, b1); this.sonGelen = Date.now(); if (this.durum !== 'canli') { this.piyasa = this.simdi() - this.sonMsc / 1000 < 180; this.hal('canli', 'Canlı'); this.islemOku(); }
+        this.sonM = b1.at(-1).t; this.on.gecmis(5, b5); this.on.gecmis(1, b1); this.sonGelen = Date.now(); if (this.durum !== 'canli') { this.piyasa = this.simdi() - this.sonMsc / 1000 < 180; this.hal('canli', 'Canlı'); this.islemOku(); this.haberSor(); }
       } catch { if (!this.kapat && this.durum !== 'canli') this.sustu(this.bagli === false ? 'MT5 açık ama sunucusuna bağlı değil' : null); } finally { this.kuruyor = false; }
     }
     /* Parça parça gelen cevap. Aktarıcı ara sıra mesaj kaybeder: 2,5 sn ses çıkmazsa aynı numarayla yeniden istenir, eksik parça tamamlanır */

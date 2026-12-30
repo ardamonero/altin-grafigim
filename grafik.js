@@ -13,7 +13,7 @@
   /* ---------- saklama: önce cihazda, sayfa claude.ai'deyse çizimler ortak yerde ---------- */
   const oku = (k, y) => { try { return JSON.parse(localStorage.getItem('grafik.' + k)) ?? y; } catch { return y; } };
   const yaz = (k, v) => { try { localStorage.setItem('grafik.' + k, JSON.stringify(v)); } catch { /* yer yoksa bu oturumda kalır */ } };
-  let D = oku('cizim', []), ayar = { mum: true, disi: true, fvg: true, swing: false, sfib: false, son: false, renk: 'bw', ...oku('ayar', {}) }; ayar.bol = { 15: true, 5: true, 1: true, ...ayar.bol };
+  let D = oku('cizim', []), ayar = { mum: true, disi: true, fvg: true, swing: false, sfib: false, son: false, borsa: true, haber: true, renk: 'bw', ...oku('ayar', {}) }; ayar.bol = { 15: true, 5: true, 1: true, ...ayar.bol };
   let db = null, esit = new Set(oku('esit', [])); const bekleyen = new Map();
 
   /* ---------- durum ---------- */
@@ -350,11 +350,33 @@
   }
   function ikiSatir(s) { if (s.length < 13) return [s]; let e = -1; for (let i = s.indexOf(' '); i >= 0; i = s.indexOf(' ', i + 1)) if (e < 0 || Math.abs(i - s.length / 2) < Math.abs(e - s.length / 2)) e = i; return e < 0 ? [s] : [s.slice(0, e), s.slice(e + 1)]; }
 
+  /* ---------- zaman çizgisinde borsa açılışları ve önemli haberler: Türkiye saatiyle, yalnız ekranda görünenler ---------- */
+  let HABER = [];                                                                        // { t: UTC saniye, ad }, MT5'in takviminden
+  const etGen = new Map(), etOlc = m => { let g = etGen.get(m); if (!g) { const c = etOlc.c ??= document.createElement('canvas').getContext('2d'); c.font = '12px ' + FT; g = c.measureText(m).width + 12; etGen.set(m, g); } return g; };
+  const haberAl = L => { HABER = L.filter(q => Number.isFinite(q[0]) && typeof q[1] === 'string').map(([t, ad]) => ({ t, ad: ad.replace('FOMC Dakikaları', 'Fed toplantı tutanağı').replace(/^ÇED /, 'EIA ') })); if (chart) yenile(); };      // MT5'in çevirisi bu ikisinde yanlış
+  const HS = 3600; function siradaki() {                                               // ekranın sağına daha sığmayan en yakın açılış ve haber; dar ekranda yalnız en yakını
+    if (T !== null || bag?.durum !== 'canli' || bag.piyasa === false) return []; const r = ts.getVisibleLogicalRange(); if (r && r.to < adet() - 1.5) return [];
+    const s = bag.simdi(), h = ayar.haber ? HABER.filter(q => q.t > s && q.t < s + 20 * HS).sort((x, y) => x.t - y.t) : [], o = ayar.borsa && window.Borsa ? Borsa.arasi(s + 1, s + 16 * HS)[0] : null;
+    const L = [...(h[0] ? [{ t: h[0].t, ad: h.filter(q => q.t === h[0].t).map(q => q.ad).join(', '), haber: true }] : []), ...(o ? [{ ...o, haber: false }] : [])].map(q => ({ ...q, m: '› ' + (q.haber ? 'Haber ' : q.ad + ' ') + saat(q.t + U2 + TR) })).filter(q => XT(q.t + U2) + etOlc(q.m) / 2 > W).sort((x, y) => y.t - x.t);
+    return W > 600 ? L : L.slice(-1);
+  }
+  function zamanlar() {
+    if (!chart || !gorunen || !W) return []; const A = S[tf].t, a = TX(0) - U2, b = TX(W) - U2, L = [];
+    const koy = (q, haber) => { const t = q.t + U2, k = alt(A, t) - 1; if (k < 0 || (k < A.length - 1 && t - A[k] >= DK[tf])) return; L.push({ x: XT(t), m: (haber ? 'Haber ' : q.ad + ' ') + saat(t + TR), ad: haber ? q.ad : '', haber }); };
+    if (ayar.haber) { const G = new Map(); for (const q of HABER) if (q.t >= a && q.t <= b) G.set(q.t, G.has(q.t) ? G.get(q.t) + ', ' + q.ad : q.ad); for (const [t, ad] of G) koy({ t, ad }, true); }
+    if (ayar.borsa && window.Borsa) for (const q of Borsa.arasi(a, b).reverse()) koy(q, false);
+    const D = [], N = []; let sag = W - 2; for (const q of siradaki()) { const g = etOlc(q.m); N.push({ x: sag - g / 2, m: q.m, ad: q.haber ? q.ad : '', haber: q.haber, sira: true }); D.push([sag - g / 2, g / 2]); sag -= g + 6; }
+    return [...N, ...L.filter(q => { const g = etOlc(q.m) / 2; if (q.x < g || q.x > W - g || D.some(d => Math.abs(d[0] - q.x) < d[1] + g + 4)) return false; D.push([q.x, g]); return true; })];      // sığmayan yazılmaz, haber önce
+  }
+  function haberAdi(c) {                                                                 // haberin adı, saatinin hemen üstünde
+    const D = []; for (const q of zamanlar()) if (q.haber) { const m = q.ad.length > 44 ? q.ad.slice(0, 42) + '…' : q.ad; c.font = '600 11px ' + FT; const g = c.measureText(m).width, x = Math.max(4, Math.min(W - g - 4, q.x - g / 2)); if (D.some(d => x < d[1] + 6 && x + g > d[0] - 6)) continue; D.push([x, x + g]); yazi(c, m, x, Yuk - 10, '#b3261e', '600 11px ' + FT); }
+  }
   const katman = {
+    timeAxisViews: () => zamanlar().map(q => ({ coordinate: () => q.x, text: () => q.m, textColor: () => '#fff', backColor: () => q.haber ? '#c62828' : '#3a3f48', visible: () => true, tickVisible: () => !q.sira })),
     attached(p) { yenile = p.requestUpdate; }, detached() {}, updateAllViews() {},
     paneViews: () => [
       { zOrder: () => 'bottom', renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => altKatman(s.context)) }) },
-      { zOrder: () => 'top', renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => ustKatman(s.context)) }) }],
+      { zOrder: () => 'top', renderer: () => ({ draw: t => t.useMediaCoordinateSpace(s => { ustKatman(s.context); haberAdi(s.context); }) }) }],
     priceAxisViews: () => { const d = aday && aday.k !== 'geri' ? aday : D.find(d => d.id === secili) ?? oto.find(z => z.id === secili); const L = !d ? [] : [d.a, d.u, d.p2, d.s, d.h].filter(p => p !== undefined).map(p => ({ coordinate: () => PY(p), text: () => f2(p), textColor: () => '#fff', backColor: () => '#0b57d0', visible: () => true, tickVisible: () => true }));
       const y = kalanS === null || !gorunen ? null : sayacYeri(); if (y !== null) L.push({ coordinate: () => y, text: () => sayacYaz(kalanS), textColor: () => '#fff', backColor: () => '#5c6370', visible: () => true, tickVisible: () => false });
       const as = alis(); if (as !== null && gorunen) { const ya = PY(as), yb = PY(mumu(adet() - 1).c), ust = yb < 0 || yb > Yuk ? ya : Math.min(ya, (y !== null && y < yb ? y : yb) - 18); if (ya > 0 && ya < Yuk && ust > 8) L.push({ coordinate: () => ust, text: () => f2(as), textColor: () => '#0b57d0', backColor: () => '#dbe7ff', visible: () => true, tickVisible: () => false }); } return L;
@@ -748,7 +770,7 @@
   }
   const mt5mi = () => !!window.Kopru && bag instanceof Kopru, kapaliYaz = (k, v) => { const y = oku(k, null); if (y) yaz(k, { ...y, kapali: v }); };
   function mt5Baslat() {                                                                 // bilgisayardaki MT5: fiyat, çizimler ve emir şifresi girildiyse Al/Sat
-    kapaliYaz('ctrader', 1); kapaliYaz('mt5', 0); bag?.kes(); $('hesaplar').hidden = true; bag = new Kopru({ ...oku('mt5', {}), emir: oku('emir', null) }, { islemler: () => { if (bag?.durum) canliYaz(); emirler?.ciz(); }, olay: e => emirler?.olay(e), hal: canliHal, gecmis: canliGecmis, tik: canliTik, kaynak: k => kaynakDegis(k.id), cizim: L => { if (esHazir) esAl(L); }, esle: () => esitle() }); bag.baslat();
+    kapaliYaz('ctrader', 1); kapaliYaz('mt5', 0); bag?.kes(); $('hesaplar').hidden = true; bag = new Kopru({ ...oku('mt5', {}), emir: oku('emir', null) }, { islemler: () => { if (bag?.durum) canliYaz(); emirler?.ciz(); }, olay: e => emirler?.olay(e), hal: canliHal, gecmis: canliGecmis, tik: canliTik, kaynak: k => kaynakDegis(k.id), cizim: L => { if (esHazir) esAl(L); }, esle: () => esitle(), haber: haberAl }); bag.baslat();
   }
   function kaynakDegis(id) { if (sonHesap !== null && sonHesap !== id) { if (T !== null) sarBit(); H1 = H5 = CAN = null; eskiLazim = false; clearTimeout(duzZ); } sonHesap = id; }      // iki brokerın mumu karışmasın
   function canliBaslat(k) {
@@ -868,7 +890,7 @@
   for (const b of document.querySelectorAll('[data-bol]')) b.onclick = () => { ayar.bol = { ...ayar.bol, [b.dataset.bol]: !ayar.bol[b.dataset.bol] }; yaz('ayar', ayar); bolYaz(); hesap(); };
   $('bolGeri').onclick = () => { kaydet(D.filter(d => d.k !== 'sil')); bolYaz(); };
   $('ayarAc').onclick = () => { bolYaz(); $('ayar').showModal(); }; $('ayar').addEventListener('click', e => { if (e.target === $('ayar')) $('ayar').close(); });
-  for (const [id, a] of [['a_mum', 'mum'], ['a_disi', 'disi'], ['a_fvg', 'fvg'], ['a_swing', 'swing'], ['a_sfib', 'sfib'], ['a_son', 'son']]) { $(id).checked = ayar[a]; $(id).onchange = e => { ayar[a] = e.target.checked; yaz('ayar', ayar); bos = null; hesap(); }; }
+  for (const [id, a] of [['a_mum', 'mum'], ['a_disi', 'disi'], ['a_fvg', 'fvg'], ['a_swing', 'swing'], ['a_sfib', 'sfib'], ['a_son', 'son'], ['a_borsa', 'borsa'], ['a_haber', 'haber']]) { $(id).checked = ayar[a]; $(id).onchange = e => { ayar[a] = e.target.checked; yaz('ayar', ayar); bos = null; hesap(); }; }
   for (const b of document.querySelectorAll('[data-renk]')) b.onclick = () => { ayar.renk = b.dataset.renk; yaz('ayar', ayar); renkler(); };
   let emin = 0; $('hepsi').onclick = e => { if (Date.now() - emin > 4000) { emin = Date.now(); e.target.textContent = oku('mt5', null)?.anahtar && yaziyorum && !esEski ? 'Telefonda da bilgisayarda da silinir, bir daha dokun' : 'Emin misin? Bir daha dokun'; setTimeout(() => e.target.textContent = 'Bütün çizimleri sil', 4000); } else { emin = 0; kaydet(cikar(() => true)); e.target.textContent = 'Bütün çizimleri sil'; $('ayar').close(); haber('Çizimler silindi. Üstteki okla geri alabilirsin'); } };
   function shift(v) { if (shf === v || !sonN) return; shf = v; if (P?.tip === 'tut') tasi(...sonN); else if (aday && arac === 'trend') onizle(...sonN); }
@@ -882,5 +904,5 @@
     else if (T !== null && k === 'arrowright') { dur(); adim(1); e.preventDefault(); } else if (T !== null && k === 'arrowleft') { dur(); adim(-1); e.preventDefault(); } else if (T !== null && k === ' ') { oynat(); e.preventDefault(); }
   });
   basla().catch(e => { $('bekle').textContent = 'Grafik açılamadı: ' + e.message + '. Sayfayı yenile.'; });
-  window.Grafik = { kalan, islem, hesapDene: () => hesap(), get durum() { return { tf, T, n, kis, D, K, Y, bosN, oto, ara, x0, W, Yuk, secili, arac, aday, I, S, CAN, bag, sw, hrk }; }, X, PY, XT, sar, adim, dilim };  // sınama için
+  window.Grafik = { zamanlar, haberAl, kalan, islem, hesapDene: () => hesap(), get durum() { return { tf, T, n, kis, D, K, Y, bosN, oto, ara, x0, W, Yuk, secili, arac, aday, I, S, CAN, bag, sw, hrk }; }, X, PY, XT, sar, adim, dilim };  // sınama için
 }
